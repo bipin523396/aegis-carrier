@@ -1,0 +1,4270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#08253e" />
+<title>AEGIS STORM — Naval Missile Battle</title>
+<style>
+  :root {
+    --bg-dark: #061829;
+    --panel-bg: rgba(7, 22, 38, 0.74);
+    --panel-border: rgba(145, 206, 255, 0.24);
+    --accent-cyan: #38e4ff;
+    --accent-blue: #2298ff;
+    --accent-orange: #ff6e2a;
+    --accent-red: #ff3b47;
+    --accent-green: #2fe08d;
+    --accent-amber: #ffbe3b;
+    --text-main: #eef7ff;
+    --text-dim: rgba(215, 235, 255, 0.72);
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-dark);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: var(--text-main);
+    touch-action: none;
+    overscroll-behavior: none;
+  }
+
+  #game-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    z-index: 0;
+    touch-action: none;
+  }
+
+  /* Subtle vignette & damage flash overlay */
+  #fx-vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+    background: radial-gradient(ellipse at center, transparent 58%, rgba(3, 14, 26, 0.45) 100%);
+    transition: box-shadow 0.12s ease;
+  }
+
+  #damage-flash {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 3;
+    opacity: 0;
+    background: radial-gradient(ellipse at center, rgba(255, 68, 40, 0.0) 35%, rgba(255, 42, 42, 0.65) 100%);
+    transition: opacity 0.12s ease-out;
+  }
+
+  #shield-flash {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 3;
+    opacity: 0;
+    background: radial-gradient(ellipse at center, rgba(56, 228, 255, 0.05) 45%, rgba(56, 228, 255, 0.32) 100%);
+    transition: opacity 0.18s ease-out;
+  }
+
+  /* Main HUD Layer */
+  #hud {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    padding: calc(10px + var(--safe-top)) 10px calc(14px + var(--safe-bottom));
+    transition: opacity 0.25s ease;
+  }
+
+  #hud.hidden {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  .hud-inner-top {
+    width: 100%;
+    max-width: 500px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .bars-row {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: start;
+    gap: 8px;
+  }
+
+  .ship-hp-card {
+    background: linear-gradient(180deg, rgba(10, 30, 48, 0.82) 0%, rgba(6, 18, 30, 0.68) 100%);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 6px 8px 7px;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  }
+
+  .ship-hp-card.enemy {
+    border-color: rgba(255, 110, 80, 0.28);
+  }
+
+  .hp-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 4px;
+    gap: 4px;
+  }
+
+  .ship-name {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent-cyan);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ship-hp-card.enemy .ship-name {
+    color: #ff8c73;
+  }
+
+  .hp-num {
+    font-size: 11px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: #fff;
+  }
+
+  .hp-track {
+    position: relative;
+    height: 9px;
+    border-radius: 5px;
+    background: rgba(0, 0, 0, 0.55);
+    overflow: hidden;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.65);
+  }
+
+  .hp-ghost {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 100%;
+    background: rgba(255, 255, 255, 0.7);
+    transition: width 0.55s ease-out;
+  }
+
+  .hp-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 100%;
+    background: linear-gradient(90deg, #10b974, #40f2a0);
+    border-radius: 5px;
+    transition: width 0.14s ease-out, background 0.25s ease;
+    box-shadow: 0 0 10px rgba(47, 224, 141, 0.4);
+  }
+
+  .ship-hp-card.enemy .hp-track {
+    direction: rtl;
+  }
+
+  .ship-hp-card.enemy .hp-ghost {
+    left: auto;
+    right: 0;
+  }
+
+  .ship-hp-card.enemy .hp-fill {
+    left: auto;
+    right: 0;
+    background: linear-gradient(270deg, #ff3547, #ff8f3a);
+    box-shadow: 0 0 10px rgba(255, 86, 58, 0.42);
+  }
+
+  .center-badge {
+    min-width: 78px;
+    background: linear-gradient(180deg, rgba(12, 34, 54, 0.88), rgba(6, 18, 30, 0.78));
+    border: 1px solid rgba(255, 210, 120, 0.32);
+    border-radius: 10px;
+    padding: 4px 8px 5px;
+    text-align: center;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  }
+
+  .lvl-label {
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    color: var(--accent-amber);
+    text-transform: uppercase;
+  }
+
+  .score-val {
+    font-size: 13px;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    line-height: 1.15;
+    color: #fff;
+  }
+
+  .sub-top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 2px;
+  }
+
+  .wave-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: rgba(6, 20, 34, 0.65);
+    border: 1px solid rgba(135, 206, 255, 0.22);
+    border-radius: 999px;
+    padding: 3px 9px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
+  .wave-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent-cyan);
+    box-shadow: 0 0 8px var(--accent-cyan);
+  }
+
+  .wave-dot.alert {
+    background: var(--accent-red);
+    box-shadow: 0 0 8px var(--accent-red);
+    animation: pulse-dot 0.55s ease-in-out infinite alternate;
+  }
+
+  .shield-active-pill {
+    display: none;
+    align-items: center;
+    gap: 5px;
+    background: rgba(14, 72, 98, 0.8);
+    border: 1px solid var(--accent-cyan);
+    border-radius: 999px;
+    padding: 3px 9px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: #b7f8ff;
+    box-shadow: 0 0 12px rgba(56, 228, 255, 0.35);
+  }
+
+  .shield-active-pill.show {
+    display: inline-flex;
+  }
+
+  .icon-btns {
+    display: flex;
+    gap: 6px;
+    pointer-events: auto;
+  }
+
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid var(--panel-border);
+    background: rgba(7, 22, 38, 0.72);
+    color: #e8f5ff;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    font-size: 14px;
+    transition: transform 0.1s ease, background 0.15s ease;
+  }
+
+  .icon-btn:active {
+    transform: scale(0.92);
+    background: rgba(24, 64, 96, 0.85);
+  }
+
+  /* Overlay Layer for Dynamic Markers (Warning Arrows & Reticles) */
+  #marker-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 6;
+    overflow: hidden;
+  }
+
+  .warn-arrow {
+    position: absolute;
+    width: 34px;
+    height: 34px;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    filter: drop-shadow(0 0 7px rgba(255, 50, 50, 0.85));
+  }
+
+  .warn-arrow svg {
+    width: 28px;
+    height: 28px;
+  }
+
+  .warn-arrow .dist {
+    position: absolute;
+    bottom: -8px;
+    font-size: 9px;
+    font-weight: 900;
+    color: #ffe8d6;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .missile-reticle {
+    position: absolute;
+    width: 36px;
+    height: 36px;
+    transform: translate(-50%, -50%);
+    border: 2px solid rgba(255, 92, 64, 0.9);
+    border-radius: 50%;
+    box-shadow: 0 0 10px rgba(255, 74, 48, 0.55), inset 0 0 6px rgba(255, 74, 48, 0.25);
+  }
+
+  .missile-reticle::before,
+  .missile-reticle::after {
+    content: "";
+    position: absolute;
+    background: rgba(255, 224, 195, 0.95);
+  }
+
+  .missile-reticle::before {
+    left: 50%;
+    top: -4px;
+    width: 2px;
+    height: 8px;
+    transform: translateX(-50%);
+    box-shadow: 0 32px 0 rgba(255, 224, 195, 0.95);
+  }
+
+  .missile-reticle::after {
+    top: 50%;
+    left: -4px;
+    height: 2px;
+    width: 8px;
+    transform: translateY(-50%);
+    box-shadow: 32px 0 0 rgba(255, 224, 195, 0.95);
+  }
+
+  .missile-reticle.locked {
+    border-color: #38e4ff;
+    box-shadow: 0 0 12px rgba(56, 228, 255, 0.85);
+    transform: translate(-50%, -50%) scale(0.84) rotate(45deg);
+  }
+
+  .enemy-marker {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    transition: color 0.12s ease;
+  }
+
+  .enemy-marker .em-tag {
+    font-size: 9px;
+    font-weight: 900;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #ff9c80;
+    background: rgba(16, 12, 14, 0.56);
+    border: 1px solid rgba(255, 110, 72, 0.55);
+    border-radius: 4px;
+    padding: 1px 5px;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  }
+
+  .enemy-marker .em-diamond {
+    width: 10px;
+    height: 10px;
+    border: 2px solid #ff6b4a;
+    transform: rotate(45deg);
+    box-shadow: 0 0 8px rgba(255, 90, 56, 0.7);
+  }
+
+  .enemy-marker.locked .em-tag {
+    color: #ffe8a3;
+    border-color: #ffae36;
+    background: rgba(54, 24, 6, 0.78);
+  }
+
+  .enemy-marker.locked .em-diamond {
+    border-color: #ffd24d;
+    box-shadow: 0 0 12px rgba(255, 198, 56, 0.95);
+  }
+
+  .float-label {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    font-size: 13px;
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+    pointer-events: none;
+    animation: floatUp 0.95s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+  }
+
+  @keyframes floatUp {
+    0% { opacity: 0; transform: translate(-50%, -30%) scale(0.75); }
+    16% { opacity: 1; transform: translate(-50%, -65%) scale(1.08); }
+    100% { opacity: 0; transform: translate(-50%, -175%) scale(0.95); }
+  }
+
+  /* Aim hint banner */
+  #aim-hint {
+    position: fixed;
+    top: calc(92px + var(--safe-top));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 12;
+    pointer-events: none;
+    background: rgba(6, 22, 38, 0.8);
+    border: 1px solid rgba(56, 228, 255, 0.55);
+    border-radius: 999px;
+    padding: 5px 14px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #c9f8ff;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+    white-space: nowrap;
+  }
+
+  #aim-hint.show {
+    opacity: 1;
+  }
+
+  #aim-hint.locked {
+    border-color: #ff9c3b;
+    color: #ffe3b0;
+    box-shadow: 0 0 18px rgba(255, 130, 40, 0.45);
+  }
+
+  /* Wave Announcement Banner */
+  #banner {
+    position: fixed;
+    top: 32%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0.85);
+    z-index: 14;
+    pointer-events: none;
+    text-align: center;
+    opacity: 0;
+    transition: opacity 0.22s ease, transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  }
+
+  #banner.show {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+
+  #banner .banner-main {
+    font-size: clamp(24px, 7vw, 38px);
+    font-weight: 900;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #fff;
+    text-shadow: 0 4px 18px rgba(0, 0, 0, 0.65), 0 0 24px rgba(56, 228, 255, 0.45);
+  }
+
+  #banner .banner-sub {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--accent-amber);
+    margin-top: 2px;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+  }
+
+  /* Tap-to-defend subtle tip */
+  #defend-tip {
+    position: fixed;
+    bottom: calc(134px + var(--safe-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9;
+    pointer-events: none;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(235, 248, 255, 0.88);
+    background: rgba(5, 18, 30, 0.56);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 999px;
+    padding: 4px 12px;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+    white-space: nowrap;
+  }
+
+  #defend-tip.show {
+    opacity: 1;
+  }
+
+  /* Bottom Controls */
+  .controls-bar {
+    width: 100%;
+    max-width: 480px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 12px;
+    padding: 0 6px;
+    pointer-events: none;
+  }
+
+  .ctrl-btn {
+    position: relative;
+    pointer-events: auto;
+    border: none;
+    outline: none;
+    cursor: pointer;
+    border-radius: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    color: #fff;
+    touch-action: none;
+    transition: transform 0.09s ease, filter 0.15s ease, box-shadow 0.15s ease;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  .ctrl-btn:active:not(.on-cooldown) {
+    transform: scale(0.93);
+  }
+
+  .ctrl-btn.side {
+    width: 82px;
+    height: 82px;
+  }
+
+  .ctrl-btn.main {
+    width: 104px;
+    height: 104px;
+    margin-bottom: 4px;
+  }
+
+  .ctrl-btn.shield-btn {
+    background: radial-gradient(circle at 32% 28%, rgba(76, 224, 255, 0.5), rgba(14, 72, 118, 0.88) 70%);
+    border: 2.5px solid rgba(98, 232, 255, 0.85);
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45), 0 0 18px rgba(56, 228, 255, 0.28), inset 0 2px 8px rgba(255, 255, 255, 0.28);
+  }
+
+  .ctrl-btn.shield-btn.active-glow {
+    border-color: #d6fbff;
+    box-shadow: 0 0 28px rgba(56, 228, 255, 0.9), inset 0 0 16px rgba(120, 240, 255, 0.65);
+    animation: pulse-shield 0.7s ease-in-out infinite alternate;
+  }
+
+  .ctrl-btn.fire-btn {
+    background: radial-gradient(circle at 32% 26%, rgba(255, 168, 72, 0.72), rgba(196, 48, 22, 0.92) 72%);
+    border: 3px solid rgba(255, 196, 120, 0.92);
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.5), 0 0 22px rgba(255, 108, 42, 0.36), inset 0 2px 10px rgba(255, 240, 195, 0.35);
+  }
+
+  .ctrl-btn.fire-btn.aiming {
+    transform: scale(1.06);
+    border-color: #fff2b2;
+    box-shadow: 0 0 34px rgba(255, 168, 42, 0.95), inset 0 0 18px rgba(255, 225, 140, 0.6);
+  }
+
+  .ctrl-btn.gun-btn {
+    background: radial-gradient(circle at 32% 28%, rgba(255, 214, 96, 0.5), rgba(132, 82, 16, 0.9) 72%);
+    border: 2.5px solid rgba(255, 206, 86, 0.85);
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45), 0 0 16px rgba(255, 186, 48, 0.24), inset 0 2px 8px rgba(255, 250, 210, 0.28);
+  }
+
+  .ctrl-btn.gun-btn.firing {
+    border-color: #fff5b0;
+    box-shadow: 0 0 26px rgba(255, 204, 60, 0.85);
+  }
+
+  .ctrl-btn .cd-overlay {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    pointer-events: none;
+    background: conic-gradient(rgba(4, 12, 22, 0.78) var(--cd-deg, 0deg), transparent var(--cd-deg, 0deg));
+    opacity: 0;
+    transition: opacity 0.1s ease;
+  }
+
+  .ctrl-btn.on-cooldown {
+    filter: saturate(0.45) brightness(0.84);
+  }
+
+  .ctrl-btn.on-cooldown .cd-overlay {
+    opacity: 1;
+  }
+
+  .ctrl-icon {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 1px;
+    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.55));
+  }
+
+  .ctrl-label {
+    position: relative;
+    z-index: 2;
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+  }
+
+  .ctrl-btn.main .ctrl-label {
+    font-size: 14px;
+    letter-spacing: 0.12em;
+  }
+
+  .ctrl-sub {
+    position: relative;
+    z-index: 2;
+    font-size: 10px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: rgba(255, 255, 255, 0.9);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+    margin-top: 1px;
+  }
+
+  .ctrl-cd-num {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: grid;
+    place-items: center;
+    font-size: 22px;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    color: #fff;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .ctrl-btn.on-cooldown .ctrl-cd-num {
+    opacity: 1;
+  }
+
+  .ctrl-btn.on-cooldown .ctrl-icon,
+  .ctrl-btn.on-cooldown .ctrl-label,
+  .ctrl-btn.on-cooldown .ctrl-sub {
+    opacity: 0.35;
+  }
+
+  /* Drag joystick indicator while aiming */
+  #drag-ring {
+    position: fixed;
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    border: 2px dashed rgba(255, 224, 130, 0.72);
+    background: rgba(255, 132, 36, 0.08);
+    pointer-events: none;
+    z-index: 15;
+    transform: translate(-50%, -50%);
+    opacity: 0;
+    transition: opacity 0.12s ease;
+  }
+
+  #drag-ring.show {
+    opacity: 1;
+  }
+
+  #drag-knob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #fff5c8, #ff7b24);
+    box-shadow: 0 0 14px rgba(255, 150, 48, 0.9);
+    transform: translate(-50%, -50%);
+  }
+
+  /* Screens (Start, Pause, Win, Lose) */
+  .screen-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 24px 20px calc(24px + var(--safe-bottom));
+    background: linear-gradient(180deg, rgba(4, 16, 30, 0.42) 0%, rgba(4, 14, 24, 0.72) 100%);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    opacity: 1;
+    transition: opacity 0.25s ease;
+  }
+
+  .screen-overlay.hidden {
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+  }
+
+  #start-screen {
+    background: linear-gradient(180deg, rgba(4, 18, 34, 0.34) 0%, rgba(4, 16, 28, 0.18) 45%, rgba(4, 14, 26, 0.68) 100%);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    justify-content: space-between;
+    padding-top: calc(52px + var(--safe-top));
+    padding-bottom: calc(44px + var(--safe-bottom));
+  }
+
+  .title-block {
+    text-align: center;
+  }
+
+  .title-kicker {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+    color: var(--accent-amber);
+    padding: 4px 12px;
+    border: 1px solid rgba(255, 190, 59, 0.45);
+    border-radius: 999px;
+    background: rgba(8, 22, 38, 0.55);
+    margin-bottom: 10px;
+  }
+
+  .title-main {
+    font-size: clamp(38px, 11vw, 56px);
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    line-height: 0.96;
+    text-transform: uppercase;
+    color: #fff;
+    text-shadow: 0 6px 26px rgba(0, 0, 0, 0.65), 0 0 36px rgba(56, 228, 255, 0.35);
+  }
+
+  .title-sub {
+    margin-top: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: rgba(226, 242, 255, 0.92);
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
+  }
+
+  .start-bottom {
+    width: 100%;
+    max-width: 340px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .quick-guide {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    background: rgba(6, 20, 34, 0.68);
+    border: 1px solid var(--panel-border);
+    border-radius: 14px;
+    padding: 10px 8px;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  .guide-item {
+    text-align: center;
+    font-size: 10px;
+    line-height: 1.3;
+    color: var(--text-dim);
+  }
+
+  .guide-item strong {
+    display: block;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    color: #fff;
+    margin-bottom: 2px;
+  }
+
+  .modal-card {
+    width: 100%;
+    max-width: 340px;
+    background: linear-gradient(180deg, rgba(10, 30, 48, 0.92) 0%, rgba(5, 16, 28, 0.95) 100%);
+    border: 1px solid rgba(145, 206, 255, 0.34);
+    border-radius: 20px;
+    padding: 24px 20px 20px;
+    text-align: center;
+    box-shadow: 0 20px 54px rgba(0, 0, 0, 0.62);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  .modal-card.win {
+    border-color: rgba(68, 240, 160, 0.45);
+  }
+
+  .modal-card.lose {
+    border-color: rgba(255, 76, 76, 0.5);
+  }
+
+  .modal-title {
+    font-size: 28px;
+    font-weight: 900;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  .modal-card.win .modal-title { color: #54f5ab; }
+  .modal-card.lose .modal-title { color: #ff6262; }
+
+  .modal-sub {
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-bottom: 16px;
+    letter-spacing: 0.04em;
+  }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+
+  .stat-box {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    padding: 8px 6px;
+  }
+
+  .stat-label {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
+  .stat-val {
+    font-size: 18px;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    margin-top: 2px;
+    color: #fff;
+  }
+
+  .btn-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .action-btn {
+    width: 100%;
+    padding: 15px 20px;
+    border-radius: 14px;
+    border: none;
+    cursor: pointer;
+    font-size: 15px;
+    font-weight: 900;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #fff;
+    background: linear-gradient(135deg, #ff7e29 0%, #e0371e 100%);
+    box-shadow: 0 8px 24px rgba(230, 68, 30, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    transition: transform 0.1s ease, filter 0.15s ease;
+  }
+
+  .action-btn.primary-cyan {
+    background: linear-gradient(135deg, #25c5ff 0%, #146ef5 100%);
+    box-shadow: 0 8px 24px rgba(22, 130, 245, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  }
+
+  .action-btn.secondary {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow: none;
+    padding: 12px 18px;
+    font-size: 13px;
+  }
+
+  .action-btn:active {
+    transform: scale(0.96);
+    filter: brightness(1.08);
+  }
+
+  #fallback-msg {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: #061829;
+    color: #fff;
+    padding: 32px;
+    text-align: center;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  @keyframes pulse-dot {
+    from { opacity: 0.5; transform: scale(0.85); }
+    to { opacity: 1; transform: scale(1.25); }
+  }
+
+  @keyframes pulse-shield {
+    from { transform: scale(1); }
+    to { transform: scale(1.05); }
+  }
+
+  @media (max-height: 640px) {
+    .ctrl-btn.side { width: 70px; height: 70px; }
+    .ctrl-btn.main { width: 90px; height: 90px; }
+    #start-screen { padding-top: 28px; padding-bottom: 24px; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="game-canvas"></canvas>
+<div id="fx-vignette"></div>
+<div id="damage-flash"></div>
+<div id="shield-flash"></div>
+<div id="marker-layer"></div>
+
+<div id="aim-hint">DRAG TO AIM • RELEASE TO FIRE</div>
+<div id="defend-tip">TAP INCOMING MISSILES TO INTERCEPT</div>
+
+<div id="banner">
+  <div class="banner-main" id="banner-main">WAVE 1</div>
+  <div class="banner-sub" id="banner-sub">INCOMING SALVO</div>
+</div>
+
+<div id="drag-ring"><div id="drag-knob"></div></div>
+
+<!-- In-game HUD -->
+<div id="hud" class="hidden">
+  <div class="hud-inner-top">
+    <div class="bars-row">
+      <div class="ship-hp-card player">
+        <div class="hp-meta">
+          <span class="ship-name">DDG-74 AEGIS</span>
+          <span class="hp-num" id="player-hp-text">100</span>
+        </div>
+        <div class="hp-track">
+          <div class="hp-ghost" id="player-hp-ghost"></div>
+          <div class="hp-fill" id="player-hp-fill"></div>
+        </div>
+      </div>
+
+      <div class="center-badge">
+        <div class="lvl-label" id="lvl-text">LVL 1</div>
+        <div class="score-val" id="score-text">0</div>
+      </div>
+
+      <div class="ship-hp-card enemy">
+        <div class="hp-meta">
+          <span class="hp-num" id="enemy-hp-text">100</span>
+          <span class="ship-name" id="enemy-name-text">K-09 FRIGATE</span>
+        </div>
+        <div class="hp-track">
+          <div class="hp-ghost" id="enemy-hp-ghost"></div>
+          <div class="hp-fill" id="enemy-hp-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sub-top-row">
+      <div class="wave-pill">
+        <span class="wave-dot" id="wave-dot"></span>
+        <span id="wave-text">WAVE 1</span>
+      </div>
+
+      <div class="shield-active-pill" id="shield-pill">
+        <span>SHIELD</span>
+        <span id="shield-pill-time">4.5s</span>
+      </div>
+
+      <div class="icon-btns">
+        <button class="icon-btn" id="mute-btn" aria-label="Toggle Sound" title="Sound">🔊</button>
+        <button class="icon-btn" id="pause-btn" aria-label="Pause" title="Pause">⏸</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls-bar">
+    <button class="ctrl-btn side shield-btn" id="shield-btn" aria-label="Activate Shield">
+      <div class="cd-overlay"></div>
+      <div class="ctrl-icon">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round">
+          <path d="M12 2.5L4.5 6v5.5c0 4.8 3.2 8.9 7.5 10 4.3-1.1 7.5-5.2 7.5-10V6L12 2.5z" fill="rgba(160,245,255,0.22)"/>
+          <path d="M12 6.5v10M8.5 10h7" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="ctrl-label">Shield</div>
+      <div class="ctrl-sub" id="shield-sub">READY</div>
+      <div class="ctrl-cd-num" id="shield-cd-num">20</div>
+    </button>
+
+    <button class="ctrl-btn main fire-btn" id="fire-btn" aria-label="Hold and drag to aim missile">
+      <div class="cd-overlay"></div>
+      <div class="ctrl-icon">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="12" r="7.5" stroke="#fff" stroke-width="2"/>
+          <circle cx="12" cy="12" r="2.2" fill="#ffe28a"/>
+          <path d="M12 2v4M12 18v4M2 12h4M18 12h4" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="ctrl-label">Fire</div>
+      <div class="ctrl-sub" id="fire-sub">HOLD &amp; AIM</div>
+      <div class="ctrl-cd-num" id="fire-cd-num">3</div>
+    </button>
+
+    <button class="ctrl-btn side gun-btn" id="gun-btn" aria-label="Fire Auto-Gun">
+      <div class="cd-overlay"></div>
+      <div class="ctrl-icon">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 17l5-5M8 19l8-8M11 8l5-4 4 4-4 5"/>
+          <circle cx="18" cy="6" r="1.5" fill="#fff"/>
+          <path d="M3 20h5M14 19l3-3"/>
+        </svg>
+      </div>
+      <div class="ctrl-label">Gun</div>
+      <div class="ctrl-sub" id="gun-sub">24/24</div>
+      <div class="ctrl-cd-num" id="gun-cd-num">8</div>
+    </button>
+  </div>
+</div>
+
+<!-- Start Screen -->
+<div class="screen-overlay" id="start-screen">
+  <div class="title-block">
+    <div class="title-kicker">Naval Missile Combat</div>
+    <div class="title-main">AEGIS<br/>STORM</div>
+    <div class="title-sub">Intercept salvos. Lock target. Sink the fleet.</div>
+  </div>
+
+  <div class="start-bottom">
+    <div class="quick-guide">
+      <div class="guide-item"><strong>TAP</strong>Missile to intercept</div>
+      <div class="guide-item"><strong>FIRE</strong>Hold, drag &amp; release</div>
+      <div class="guide-item"><strong>DEFEND</strong>Gun &amp; 20s Shield</div>
+    </div>
+    <button class="action-btn primary-cyan" id="start-btn">LAUNCH BATTLE</button>
+  </div>
+</div>
+
+<!-- Pause Screen -->
+<div class="screen-overlay hidden" id="pause-screen">
+  <div class="modal-card">
+    <div class="modal-title" style="color:#b7e6ff;">PAUSED</div>
+    <div class="modal-sub" id="pause-sub">Operations standing by</div>
+    <div class="btn-stack">
+      <button class="action-btn primary-cyan" id="resume-btn">RESUME</button>
+      <button class="action-btn secondary" id="pause-restart-btn">RESTART LEVEL</button>
+      <button class="action-btn secondary" id="pause-menu-btn">MAIN MENU</button>
+    </div>
+  </div>
+</div>
+
+<!-- Win Screen -->
+<div class="screen-overlay hidden" id="win-screen">
+  <div class="modal-card win">
+    <div class="modal-title">ENEMY SUNK</div>
+    <div class="modal-sub" id="win-sub">Sector secured</div>
+    <div class="stats-grid">
+      <div class="stat-box"><div class="stat-label">Score</div><div class="stat-val" id="win-score">0</div></div>
+      <div class="stat-box"><div class="stat-label">Intercepted</div><div class="stat-val" id="win-intercepts">0</div></div>
+      <div class="stat-box"><div class="stat-label">Hits Landed</div><div class="stat-val" id="win-hits">0</div></div>
+      <div class="stat-box"><div class="stat-label">Hull Repair</div><div class="stat-val" id="win-repair">+40%</div></div>
+    </div>
+    <div class="btn-stack">
+      <button class="action-btn primary-cyan" id="next-level-btn">NEXT LEVEL</button>
+      <button class="action-btn secondary" id="win-restart-btn">RESTART GAME</button>
+    </div>
+  </div>
+</div>
+
+<!-- Lose Screen -->
+<div class="screen-overlay hidden" id="lose-screen">
+  <div class="modal-card lose">
+    <div class="modal-title">SHIP LOST</div>
+    <div class="modal-sub" id="lose-sub">DDG-74 AEGIS went down</div>
+    <div class="stats-grid">
+      <div class="stat-box"><div class="stat-label">Level</div><div class="stat-val" id="lose-level">1</div></div>
+      <div class="stat-box"><div class="stat-label">Score</div><div class="stat-val" id="lose-score">0</div></div>
+      <div class="stat-box"><div class="stat-label">Intercepted</div><div class="stat-val" id="lose-intercepts">0</div></div>
+      <div class="stat-box"><div class="stat-label">Best Score</div><div class="stat-val" id="lose-best">0</div></div>
+    </div>
+    <div class="btn-stack">
+      <button class="action-btn" id="retry-btn">RETRY LEVEL</button>
+      <button class="action-btn secondary" id="lose-restart-btn">NEW GAME</button>
+    </div>
+  </div>
+</div>
+
+<div id="fallback-msg">
+  <h2>3D Engine Could Not Load</h2>
+  <p>Please check your internet connection to load Three.js and reload the page.</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  if (typeof THREE === 'undefined') {
+    document.getElementById('fallback-msg').style.display = 'flex';
+    return;
+  }
+
+  /* =========================================================================
+     CONSTANTS & TUNING
+     ========================================================================= */
+  const PLAYER_POS = new THREE.Vector3(0, 0, 28);
+  const ENEMY_BASE_Z = -96;
+  const SHIELD_DURATION = 4.5;
+  const SHIELD_COOLDOWN = 20.0;
+  const GUN_MAX_AMMO = 24;
+  const GUN_COOLDOWN = 8.5;
+  const GUN_FIRE_INTERVAL = 0.085;
+  const PLAYER_FIRE_COOLDOWN = 2.8;
+  const INTERCEPT_COOLDOWN = 0.16;
+
+  const BEST_SCORE_KEY = 'aegis_storm_best_v1';
+
+  const ENEMY_CLASSES = [
+    { name: 'K-09 FRIGATE',     hp: 100, scale: 0.92, hullColor: '#4c5764', accent: '#c94338', superLevels: 2 },
+    { name: 'DD-21 DESTROYER',  hp: 145, scale: 1.04, hullColor: '#424c58', accent: '#e0582c', superLevels: 3 },
+    { name: 'CG-88 CRUISER',    hp: 205, scale: 1.18, hullColor: '#3a424d', accent: '#e53935', superLevels: 3 },
+    { name: 'BC-101 TITAN',     hp: 270, scale: 1.30, hullColor: '#323740', accent: '#ff5228', superLevels: 4 },
+  ];
+
+  function getLevelConfig(level) {
+    const idx = Math.min(level - 1, ENEMY_CLASSES.length - 1);
+    const base = ENEMY_CLASSES[idx];
+    const extraLevels = Math.max(0, level - ENEMY_CLASSES.length);
+    return {
+      level,
+      enemyName: extraLevels > 0 ? `${base.name} MK${extraLevels + 1}` : base.name,
+      enemyMaxHp: Math.round(base.hp + extraLevels * 65),
+      enemyScale: base.scale + Math.min(extraLevels * 0.04, 0.16),
+      hullColor: base.hullColor,
+      accent: base.accent,
+      superLevels: base.superLevels,
+      waveBaseCount: 2 + Math.min(level, 5),
+      missileSpeed: 0.25 + Math.min(level * 0.028, 0.22), // flight progress multiplier
+      waveInterval: Math.max(3.6, 6.2 - level * 0.42),
+      missileDamage: 10 + Math.min(level * 2, 12),
+      enemyInterceptChance: Math.min(0.18 + (level - 1) * 0.065, 0.44),
+      enemyDriftAmp: Math.min(10 + level * 3.2, 24),
+      enemyDriftSpeed: 0.28 + Math.min(level * 0.05, 0.28),
+      playerFireCooldown: Math.max(2.1, PLAYER_FIRE_COOLDOWN - (level - 1) * 0.12),
+      playerMissileDmg: 30 + Math.min(level * 3, 15),
+    };
+  }
+
+  /* =========================================================================
+     SHARED WAVE HEIGHT FUNCTION (matches ocean vertex shader)
+     ========================================================================= */
+  function getWaveHeight(x, z, t) {
+    let h = 0;
+    h += Math.sin(x * 0.055 + z * 0.032 + t * 1.18) * 0.62;
+    h += Math.sin(-x * 0.038 + z * 0.072 + t * 1.46) * 0.44;
+    h += Math.sin(x * 0.115 - z * 0.088 + t * 1.95) * 0.20;
+    h += Math.sin(x * 0.21 + z * 0.16 + t * 2.55) * 0.09;
+    return h;
+  }
+
+  /* =========================================================================
+     SYNTHESIZED WEB AUDIO ENGINE
+     ========================================================================= */
+  class SoundEngine {
+    constructor() {
+      this.ctx = null;
+      this.noiseBuf = null;
+      this.muted = false;
+      this.oceanGain = null;
+      this.lastSonar = 0;
+      this.unlocked = false;
+    }
+
+    unlock() {
+      if (this.unlocked) {
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+        return;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      try {
+        this.ctx = new AC();
+        const sr = this.ctx.sampleRate;
+        const len = sr * 2.0;
+        this.noiseBuf = this.ctx.createBuffer(1, len, sr);
+        const data = this.noiseBuf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+        this.startAmbientOcean();
+        this.unlocked = true;
+      } catch (_) {}
+    }
+
+    setMuted(m) {
+      this.muted = m;
+      if (this.oceanGain && this.ctx) {
+        this.oceanGain.gain.setTargetAtTime(m ? 0 : 0.04, this.ctx.currentTime, 0.1);
+      }
+    }
+
+    startAmbientOcean() {
+      if (!this.ctx || !this.noiseBuf) return;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      src.loop = true;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 340;
+      const lfo = this.ctx.createOscillator();
+      const lfoGain = this.ctx.createGain();
+      lfo.frequency.value = 0.14;
+      lfoGain.gain.value = 130;
+      lfo.connect(lfoGain).connect(filter.frequency);
+      lfo.start();
+      this.oceanGain = this.ctx.createGain();
+      this.oceanGain.gain.value = this.muted ? 0 : 0.04;
+      src.connect(filter).connect(this.oceanGain).connect(this.ctx.destination);
+      src.start();
+    }
+
+    playLaunch(type = 'player') {
+      if (this.muted || !this.ctx || !this.noiseBuf) return;
+      const t = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      const gain = this.ctx.createGain();
+
+      if (type === 'player') {
+        filter.frequency.setValueAtTime(240, t);
+        filter.frequency.exponentialRampToValueAtTime(1400, t + 0.16);
+        filter.frequency.exponentialRampToValueAtTime(420, t + 0.65);
+        filter.Q.value = 1.2;
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.32, t + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.72);
+        this.playSubThump(130, 42, 0.28, 0.34);
+      } else if (type === 'interceptor') {
+        filter.frequency.setValueAtTime(1200, t);
+        filter.frequency.exponentialRampToValueAtTime(2800, t + 0.08);
+        filter.frequency.exponentialRampToValueAtTime(900, t + 0.26);
+        filter.Q.value = 2.0;
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.18, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      } else {
+        // Enemy distant launch
+        filter.frequency.setValueAtTime(360, t);
+        filter.frequency.exponentialRampToValueAtTime(180, t + 0.35);
+        filter.Q.value = 0.9;
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.12, t + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+      }
+      src.connect(filter).connect(gain).connect(this.ctx.destination);
+      src.start(t);
+      src.stop(t + 0.78);
+    }
+
+    playSubThump(startF, endF, dur, vol) {
+      if (this.muted || !this.ctx) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(startF, t);
+      osc.frequency.exponentialRampToValueAtTime(endF, t + dur);
+      gain.gain.setValueAtTime(vol, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(gain).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
+    }
+
+    playExplosion(intensity = 'mid') {
+      if (this.muted || !this.ctx || !this.noiseBuf) return;
+      const t = this.ctx.currentTime;
+      const dur = intensity === 'huge' ? 1.85 : intensity === 'big' ? 0.95 : 0.42;
+      const vol = intensity === 'huge' ? 0.55 : intensity === 'big' ? 0.38 : 0.22;
+      const fStart = intensity === 'huge' ? 680 : intensity === 'big' ? 880 : 1200;
+      const fEnd = intensity === 'huge' ? 65 : intensity === 'big' ? 90 : 180;
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(fStart, t);
+      lp.frequency.exponentialRampToValueAtTime(fEnd, t + dur);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(vol, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      src.connect(lp).connect(gain).connect(this.ctx.destination);
+      src.start(t);
+      src.stop(t + dur + 0.04);
+
+      this.playSubThump(intensity === 'huge' ? 105 : 140, 28, dur * 0.65, vol * 0.95);
+    }
+
+    playSplash(big = false) {
+      if (this.muted || !this.ctx || !this.noiseBuf) return;
+      const t = this.ctx.currentTime;
+      const dur = big ? 0.7 : 0.4;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(big ? 1100 : 1500, t);
+      bp.frequency.exponentialRampToValueAtTime(420, t + dur);
+      bp.Q.value = 0.75;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(big ? 0.24 : 0.14, t + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      src.connect(bp).connect(gain).connect(this.ctx.destination);
+      src.start(t);
+      src.stop(t + dur + 0.02);
+    }
+
+    playGunShot() {
+      if (this.muted || !this.ctx || !this.noiseBuf) return;
+      const t = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1600 + Math.random() * 400, t);
+      bp.Q.value = 2.4;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.14, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+      src.connect(bp).connect(gain).connect(this.ctx.destination);
+      src.start(t);
+      src.stop(t + 0.06);
+      this.playSubThump(190, 70, 0.045, 0.11);
+    }
+
+    playShieldOn() {
+      if (this.muted || !this.ctx) return;
+      const t = this.ctx.currentTime;
+      [330, 495, 660].forEach((freq, i) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, t + i * 0.05);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.45, t + 0.42 + i * 0.05);
+        g.gain.setValueAtTime(0.001, t + i * 0.05);
+        g.gain.linearRampToValueAtTime(0.11, t + 0.05 + i * 0.05);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.55 + i * 0.05);
+        osc.connect(g).connect(this.ctx.destination);
+        osc.start(t + i * 0.05);
+        osc.stop(t + 0.62 + i * 0.05);
+      });
+    }
+
+    playShieldBlock() {
+      if (this.muted || !this.ctx) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1040, t);
+      osc.frequency.exponentialRampToValueAtTime(420, t + 0.22);
+      g.gain.setValueAtTime(0.16, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.26);
+    }
+
+    playWarningPing() {
+      if (this.muted || !this.ctx) return;
+      const now = performance.now();
+      if (now - this.lastSonar < 950) return;
+      this.lastSonar = now;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1320, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.075, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.18);
+    }
+
+    playOutcome(win) {
+      if (this.muted || !this.ctx) return;
+      const t = this.ctx.currentTime;
+      const notes = win ? [261.6, 329.6, 392.0, 523.2] : [220, 196, 164.8, 130.8];
+      notes.forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = win ? 'triangle' : 'sawtooth';
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = win ? 1400 : 520;
+        const start = t + idx * 0.11;
+        osc.frequency.setValueAtTime(f, start);
+        g.gain.setValueAtTime(0.001, start);
+        g.gain.linearRampToValueAtTime(win ? 0.12 : 0.07, start + 0.05);
+        g.gain.exponentialRampToValueAtTime(0.001, start + 0.85);
+        osc.connect(lp).connect(g).connect(this.ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.9);
+      });
+    }
+  }
+
+  const audio = new SoundEngine();
+
+  /* =========================================================================
+     PROCEDURAL CANVAS TEXTURES (crisp sprites, hull panels, helipad, VLS)
+     ========================================================================= */
+  function makeRadialSprite(stops) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    stops.forEach(([pos, color]) => g.addColorStop(pos, color));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  const TEX_SMOKE = makeRadialSprite([
+    [0.0, 'rgba(248, 250, 255, 0.95)'],
+    [0.35, 'rgba(215, 224, 232, 0.72)'],
+    [0.7, 'rgba(170, 182, 195, 0.25)'],
+    [1.0, 'rgba(140, 155, 170, 0.0)'],
+  ]);
+
+  const TEX_FIRE = makeRadialSprite([
+    [0.0, 'rgba(255, 255, 220, 1.0)'],
+    [0.24, 'rgba(255, 210, 80, 0.95)'],
+    [0.55, 'rgba(255, 92, 22, 0.7)'],
+    [0.82, 'rgba(160, 28, 8, 0.22)'],
+    [1.0, 'rgba(90, 12, 4, 0.0)'],
+  ]);
+
+  const TEX_GLOW = makeRadialSprite([
+    [0.0, 'rgba(255, 255, 240, 1.0)'],
+    [0.2, 'rgba(255, 196, 95, 0.85)'],
+    [0.55, 'rgba(255, 102, 32, 0.25)'],
+    [1.0, 'rgba(255, 60, 10, 0.0)'],
+  ]);
+
+  const TEX_WATER_DROP = makeRadialSprite([
+    [0.0, 'rgba(255, 255, 255, 0.95)'],
+    [0.45, 'rgba(210, 242, 255, 0.72)'],
+    [0.8, 'rgba(140, 206, 235, 0.25)'],
+    [1.0, 'rgba(120, 190, 225, 0.0)'],
+  ]);
+
+  function makeHullTexture(baseHex, pennant, isEnemy) {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(0, 0, 512, 128);
+
+    // Subtle vertical panel seams & naval weathering
+    for (let x = 0; x < 512; x += 28) {
+      ctx.fillStyle = 'rgba(0,0,0,0.09)';
+      ctx.fillRect(x, 0, 1, 128);
+      ctx.fillStyle = 'rgba(255,255,255,0.04)';
+      ctx.fillRect(x + 1, 0, 1, 128);
+    }
+    // Horizontal strake lines
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    ctx.fillRect(0, 34, 512, 2);
+    ctx.fillRect(0, 72, 512, 2);
+
+    // Weathering grime streaks
+    for (let i = 0; i < 60; i++) {
+      const gx = Math.random() * 512;
+      const gh = 16 + Math.random() * 52;
+      ctx.fillStyle = `rgba(38, 32, 28, ${0.04 + Math.random() * 0.08})`;
+      ctx.fillRect(gx, 0, 2 + Math.random() * 4, gh);
+    }
+
+    // Boot-top stripe & dark anti-fouling lower hull
+    ctx.fillStyle = '#181e24';
+    ctx.fillRect(0, 96, 512, 8);
+    ctx.fillStyle = isEnemy ? '#5c1f1d' : '#7a2520';
+    ctx.fillRect(0, 104, 512, 24);
+
+    // Portholes / hawse slots
+    ctx.fillStyle = '#1c242c';
+    for (let x = 48; x < 480; x += 44) {
+      ctx.fillRect(x, 26, 7, 5);
+    }
+
+    // Hull number
+    ctx.fillStyle = isEnemy ? 'rgba(255, 195, 165, 0.72)' : 'rgba(245, 250, 255, 0.88)';
+    ctx.font = 'bold 28px Arial';
+    ctx.fillText(pennant, 380, 62);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.wrapS = THREE.RepeatWrapping;
+    return tex;
+  }
+
+  function makeDeckTexture(isEnemy) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 512;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = isEnemy ? '#2c3239' : '#3a434c';
+    ctx.fillRect(0, 0, 256, 512);
+
+    // Non-skid subtle speckle
+    for (let i = 0; i < 1600; i++) {
+      const shade = Math.random() > 0.5 ? 255 : 0;
+      ctx.fillStyle = `rgba(${shade},${shade},${shade},0.04)`;
+      ctx.fillRect(Math.random() * 256, Math.random() * 512, 2, 2);
+    }
+    // Centerline & safety edges
+    ctx.strokeStyle = 'rgba(245, 245, 240, 0.35)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(14, 18, 228, 476);
+
+    ctx.setLineDash([12, 12]);
+    ctx.strokeStyle = 'rgba(255, 210, 75, 0.45)';
+    ctx.beginPath();
+    ctx.moveTo(128, 30);
+    ctx.lineTo(128, 320);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Helipad marking on rear (bottom of texture)
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(128, 405, 70, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#ffbe2b';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(128, 405, 58, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 76px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('H', 128, 407);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  function makeVlsTexture() {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#4e5964';
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = '#1f262e';
+    ctx.lineWidth = 3;
+    for (let r = 0; r < 4; r++) {
+      for (let col = 0; col < 4; col++) {
+        ctx.fillStyle = '#606d7a';
+        ctx.fillRect(col * 32 + 4, r * 32 + 4, 24, 24);
+        ctx.strokeRect(col * 32 + 4, r * 32 + 4, 24, 24);
+        ctx.fillStyle = '#2d3640';
+        ctx.fillRect(col * 32 + 12, r * 32 + 12, 8, 8);
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  function makeWakeTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 512;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 256, 512);
+
+    // Soft V-wake foam lines
+    const grad = ctx.createLinearGradient(0, 0, 0, 512);
+    grad.addColorStop(0.0, 'rgba(235, 250, 255, 0.72)');
+    grad.addColorStop(0.35, 'rgba(195, 236, 252, 0.42)');
+    grad.addColorStop(1.0, 'rgba(180, 225, 250, 0.0)');
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(128, 18);
+    ctx.lineTo(205, 512);
+    ctx.lineTo(175, 512);
+    ctx.lineTo(128, 85);
+    ctx.lineTo(81, 512);
+    ctx.lineTo(51, 512);
+    ctx.closePath();
+    ctx.fill();
+
+    // Central prop churn
+    const cg = ctx.createRadialGradient(128, 150, 8, 128, 220, 120);
+    cg.addColorStop(0.0, 'rgba(240, 252, 255, 0.55)');
+    cg.addColorStop(0.5, 'rgba(190, 235, 252, 0.2)');
+    cg.addColorStop(1.0, 'rgba(180, 225, 250, 0.0)');
+    ctx.fillStyle = cg;
+    ctx.fillRect(40, 60, 176, 400);
+
+    // Foam speckles
+    for (let i = 0; i < 380; i++) {
+      const y = 30 + Math.random() * 440;
+      const spread = (y / 512) * 88;
+      const x = 128 + (Math.random() * 2 - 1) * spread;
+      const a = (1 - y / 512) * 0.45;
+      ctx.fillStyle = `rgba(255,255,255,${a})`;
+      ctx.beginPath();
+      ctx.arc(x, y, 1 + Math.random() * 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  const TEX_VLS = makeVlsTexture();
+  const TEX_WAKE = makeWakeTexture();
+
+  /* =========================================================================
+     THREE.JS SCENE, RENDERER, LIGHTING & ENVIRONMENT
+     ========================================================================= */
+  const canvas = document.getElementById('game-canvas');
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    powerPreference: 'high-performance',
+    alpha: false,
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x9fc4de, 0.0029);
+
+  const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.5, 950);
+
+  // Build crisp procedural environment cubemap via PMREM for metallic warship reflections
+  function buildEnvMap() {
+    const envScene = new THREE.Scene();
+    const skyGeo = new THREE.SphereGeometry(50, 16, 12);
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      uniforms: {},
+      vertexShader: `
+        varying vec3 vPos;
+        void main() {
+          vPos = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vPos;
+        void main() {
+          float y = vPos.y;
+          vec3 col = y > 0.0
+            ? mix(vec3(0.84, 0.90, 0.95), vec3(0.14, 0.44, 0.78), pow(y, 0.6))
+            : mix(vec3(0.12, 0.36, 0.54), vec3(0.03, 0.12, 0.22), clamp(-y * 2.0, 0.0, 1.0));
+          float sun = pow(max(dot(vPos, normalize(vec3(0.52, 0.42, -0.74))), 0.0), 48.0);
+          col += vec3(1.0, 0.92, 0.72) * sun * 1.4;
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
+    envScene.add(new THREE.Mesh(skyGeo, skyMat));
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const rt = pmrem.fromScene(envScene);
+    scene.environment = rt.texture;
+    pmrem.dispose();
+  }
+  buildEnvMap();
+
+  // Lighting
+  const hemiLight = new THREE.HemisphereLight(0xa8d8ff, 0x164a6c, 0.92);
+  scene.add(hemiLight);
+
+  const sunDir = new THREE.Vector3(0.52, 0.42, -0.74).normalize();
+  const sunLight = new THREE.DirectionalLight(0xfff1d2, 1.75);
+  sunLight.position.copy(sunDir).multiplyScalar(180);
+  scene.add(sunLight);
+
+  // Subtle cool rear rim light so our foreground ship's faceted superstructure pops
+  const rimLight = new THREE.DirectionalLight(0x7ac5ff, 0.65);
+  rimLight.position.set(-60, 45, 95);
+  scene.add(rimLight);
+
+  /* =========================================================================
+     CUSTOM GLSL SKY DOME WITH DRIFTING CLOUDS & SUN HALO
+     ========================================================================= */
+  const skyUniforms = {
+    uTime: { value: 0 },
+    uSunDir: { value: sunDir.clone() },
+  };
+
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(720, 32, 20),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      uniforms: skyUniforms,
+      vertexShader: `
+        varying vec3 vWorldDir;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldDir = normalize(position);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        varying vec3 vWorldDir;
+
+        float hash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+        float noise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = hash(i);
+          float b = hash(i + vec2(1.0, 0.0));
+          float c = hash(i + vec2(0.0, 1.0));
+          float d = hash(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+        float fbm(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          for (int i = 0; i < 4; i++) {
+            v += a * noise(p);
+            p *= 2.04;
+            a *= 0.5;
+          }
+          return v;
+        }
+
+        void main() {
+          vec3 d = normalize(vWorldDir);
+          float h = clamp(d.y, 0.0, 1.0);
+
+          vec3 zenith = vec3(0.11, 0.36, 0.68);
+          vec3 midSky = vec3(0.42, 0.68, 0.89);
+          vec3 horizon = vec3(0.84, 0.90, 0.95);
+
+          vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.28, h));
+          col = mix(col, zenith, smoothstep(0.22, 0.88, h));
+
+          // Warm horizon glow around the sun azimuth
+          float sunDot = max(dot(d, normalize(uSunDir)), 0.0);
+          col += vec3(1.0, 0.78, 0.50) * pow(sunDot, 6.0) * 0.26 * (1.0 - smoothstep(0.0, 0.55, h));
+          col += vec3(1.0, 0.92, 0.76) * pow(sunDot, 64.0) * 0.65;
+          col += vec3(1.0, 0.98, 0.90) * smoothstep(0.9985, 0.9996, sunDot) * 1.4;
+
+          // Procedural soft drifting cumulus clouds
+          if (d.y > 0.025) {
+            vec2 uv = d.xz / (d.y + 0.16) * 1.35;
+            uv.x += uTime * 0.012;
+            uv.y += uTime * 0.004;
+            float n = fbm(uv);
+            float n2 = fbm(uv * 2.1 + vec2(3.4, -1.7));
+            float cloud = smoothstep(0.46, 0.76, n * 0.78 + n2 * 0.28);
+            cloud *= smoothstep(0.025, 0.20, d.y) * (1.0 - smoothstep(0.75, 1.0, d.y) * 0.3);
+            vec3 cLit = vec3(1.0, 0.98, 0.94);
+            vec3 cShade = vec3(0.56, 0.67, 0.80);
+            float litFactor = clamp(smoothstep(0.45, 0.85, fbm(uv + normalize(uSunDir).xz * 0.18)) * 0.6 + pow(sunDot, 3.0) * 0.5 + 0.28, 0.0, 1.0);
+            vec3 cCol = mix(cShade, cLit, litFactor);
+            col = mix(col, cCol, cloud * 0.78);
+          }
+
+          // Below horizon softly matches ocean mist
+          if (d.y < 0.0) {
+            col = mix(horizon, vec3(0.07, 0.24, 0.38), clamp(-d.y * 6.0, 0.0, 1.0));
+          }
+
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    })
+  );
+  scene.add(skyDome);
+
+  // Subtle distant horizon islands for depth & military naval mood
+  function addHorizonIslands() {
+    const islandMat = new THREE.MeshStandardMaterial({
+      color: 0x5c7286,
+      roughness: 0.95,
+      metalness: 0.0,
+    });
+    const specs = [
+      { x: -165, z: -275, r: 44, h: 16, sx: 2.3 },
+      { x: -92, z: -310, r: 30, h: 10, sx: 1.9 },
+      { x: 145, z: -265, r: 48, h: 19, sx: 2.5 },
+      { x: 210, z: -220, r: 34, h: 12, sx: 1.7 },
+      { x: -240, z: -180, r: 38, h: 11, sx: 2.0 },
+    ];
+    specs.forEach((s) => {
+      const geo = new THREE.ConeGeometry(s.r, s.h, 9, 1);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        if (pos.getY(i) > 0) pos.setY(i, pos.getY(i) * (0.72 + Math.random() * 0.3));
+        else {
+          pos.setX(i, pos.getX(i) * (0.85 + Math.random() * 0.3));
+          pos.setZ(i, pos.getZ(i) * (0.85 + Math.random() * 0.3));
+        }
+      }
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, islandMat);
+      mesh.position.set(s.x, s.h * 0.25 - 2, s.z);
+      mesh.scale.set(s.sx, 1, 1.15);
+      mesh.rotation.y = Math.random() * Math.PI;
+      scene.add(mesh);
+    });
+  }
+  addHorizonIslands();
+
+  /* =========================================================================
+     CUSTOM GLSL OCEAN WITH MOVING WAVES, FRESNEL & SUN GLITTER
+     ========================================================================= */
+  const oceanUniforms = {
+    uTime: { value: 0 },
+    uSunDir: { value: sunDir.clone() },
+    uFogColor: { value: new THREE.Color(0x9fc4de) },
+    uFogDensity: { value: 0.0029 },
+  };
+
+  const oceanGeo = new THREE.PlaneGeometry(660, 660, 108, 108);
+  oceanGeo.rotateX(-Math.PI / 2);
+
+  const oceanMat = new THREE.ShaderMaterial({
+    uniforms: oceanUniforms,
+    vertexShader: `
+      uniform float uTime;
+      varying vec3 vWorldPos;
+      varying float vWaveH;
+      varying float vFogDepth;
+
+      float waveHeight(vec2 p, float t) {
+        float h = 0.0;
+        h += sin(p.x * 0.055 + p.y * 0.032 + t * 1.18) * 0.62;
+        h += sin(-p.x * 0.038 + p.y * 0.072 + t * 1.46) * 0.44;
+        h += sin(p.x * 0.115 - p.y * 0.088 + t * 1.95) * 0.20;
+        h += sin(p.x * 0.21 + p.y * 0.16 + t * 2.55) * 0.09;
+        return h;
+      }
+
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        float h = waveHeight(wp.xz, uTime);
+        wp.y += h;
+        vWorldPos = wp.xyz;
+        vWaveH = h;
+        vec4 mv = viewMatrix * wp;
+        vFogDepth = -mv.z;
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uSunDir;
+      uniform vec3 uFogColor;
+      uniform float uFogDensity;
+      varying vec3 vWorldPos;
+      varying float vWaveH;
+      varying float vFogDepth;
+
+      float waveH(vec2 p, float t) {
+        float h = 0.0;
+        h += sin(p.x * 0.055 + p.y * 0.032 + t * 1.18) * 0.62;
+        h += sin(-p.x * 0.038 + p.y * 0.072 + t * 1.46) * 0.44;
+        h += sin(p.x * 0.115 - p.y * 0.088 + t * 1.95) * 0.20;
+        h += sin(p.x * 0.21 + p.y * 0.16 + t * 2.55) * 0.09;
+        // High-frequency detail ripple for shimmering specular
+        h += sin(p.x * 0.68 + p.y * 0.44 + t * 3.1) * 0.035;
+        h += sin(-p.x * 0.52 + p.y * 0.85 + t * 3.7) * 0.028;
+        h += sin(p.x * 1.35 - p.y * 0.92 + t * 4.2) * 0.015;
+        return h;
+      }
+
+      void main() {
+        float eps = 0.45;
+        vec2 p = vWorldPos.xz;
+        float hL = waveH(p - vec2(eps, 0.0), uTime);
+        float hR = waveH(p + vec2(eps, 0.0), uTime);
+        float hD = waveH(p - vec2(0.0, eps), uTime);
+        float hU = waveH(p + vec2(0.0, eps), uTime);
+        vec3 N = normalize(vec3(hL - hR, 2.0 * eps, hD - hU));
+
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 L = normalize(uSunDir);
+        vec3 H = normalize(L + V);
+
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.6);
+        fresnel = clamp(fresnel * 0.9 + 0.08, 0.0, 1.0);
+
+        vec3 deepCol = vec3(0.025, 0.13, 0.25);
+        vec3 midCol = vec3(0.055, 0.27, 0.42);
+        vec3 crestCol = vec3(0.11, 0.48, 0.62);
+        vec3 skyRef = vec3(0.56, 0.77, 0.92);
+
+        float heightMask = smoothstep(-0.75, 0.85, vWaveH);
+        vec3 waterCol = mix(deepCol, midCol, heightMask);
+        // Subsurface teal glow on sunlit crests
+        float sss = pow(max(dot(V, -L + N * 0.6), 0.0), 3.0) * smoothstep(0.0, 0.9, vWaveH + 0.35);
+        waterCol += crestCol * sss * 0.65;
+
+        // Sky Fresnel reflection
+        waterCol = mix(waterCol, skyRef, fresnel * 0.72);
+
+        // Crisp sun specular sparkle path across waves
+        float specTight = pow(max(dot(N, H), 0.0), 220.0);
+        float specWide = pow(max(dot(N, H), 0.0), 28.0);
+        waterCol += vec3(1.0, 0.95, 0.80) * specTight * 1.9;
+        waterCol += vec3(0.95, 0.88, 0.72) * specWide * 0.22;
+
+        // Whitecap foam near highest moving crests
+        float foamNoise = sin(p.x * 0.42 + uTime * 1.4) * sin(p.y * 0.48 - uTime * 1.1) * 0.5 + 0.5;
+        float foam = smoothstep(0.62, 1.08, vWaveH + foamNoise * 0.28);
+        foam *= 0.48;
+        waterCol = mix(waterCol, vec3(0.88, 0.95, 0.99), foam);
+
+        // Seamless exponential distance fog into horizon sky
+        float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
+        waterCol = mix(waterCol, uFogColor, clamp(fogFactor, 0.0, 1.0));
+
+        gl_FragColor = vec4(waterCol, 1.0);
+      }
+    `
+  });
+
+  const ocean = new THREE.Mesh(oceanGeo, oceanMat);
+  ocean.position.set(0, 0, -120);
+  scene.add(ocean);
+
+  /* =========================================================================
+     HIGH-DETAIL PROCEDURAL WARSHIP BUILDER (Modern Warships Aesthetic)
+     ========================================================================= */
+  function buildWarship(opts) {
+    const isEnemy = !!opts.isEnemy;
+    const hullColorHex = opts.hullColor || '#8d9aa6';
+    const deckColorHex = isEnemy ? '#2c333b' : '#3d4752';
+    const accentHex = opts.accent || '#38e4ff';
+    const pennant = opts.pennant || (isEnemy ? 'K-09' : 'DDG-74');
+    const superLevels = opts.superLevels || 3;
+
+    const root = new THREE.Group();
+    const tilt = new THREE.Group(); // Used for wave pitch/roll & sinking
+    root.add(tilt);
+
+    const hullTex = makeHullTexture(hullColorHex, pennant, isEnemy);
+    const deckTex = makeDeckTexture(isEnemy);
+
+    const matHull = new THREE.MeshStandardMaterial({
+      map: hullTex,
+      roughness: 0.48,
+      metalness: 0.42,
+    });
+    const matSuper = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(hullColorHex).offsetHSL(0, 0, isEnemy ? 0.06 : 0.05),
+      roughness: 0.44,
+      metalness: 0.45,
+    });
+    const matDarkMetal = new THREE.MeshStandardMaterial({
+      color: isEnemy ? 0x262c34 : 0x2f3944,
+      roughness: 0.42,
+      metalness: 0.65,
+    });
+    const matDeck = new THREE.MeshStandardMaterial({
+      map: deckTex,
+      roughness: 0.78,
+      metalness: 0.12,
+    });
+    const matVls = new THREE.MeshStandardMaterial({
+      map: TEX_VLS,
+      roughness: 0.55,
+      metalness: 0.45,
+    });
+    const matGlass = new THREE.MeshStandardMaterial({
+      color: isEnemy ? 0x1e0e0e : 0x10283a,
+      emissive: isEnemy ? 0x5c1810 : 0x1b4e66,
+      emissiveIntensity: 0.42,
+      roughness: 0.1,
+      metalness: 0.92,
+    });
+    const matRadome = new THREE.MeshStandardMaterial({
+      color: 0xe6ecf2,
+      roughness: 0.35,
+      metalness: 0.12,
+    });
+    const matAccent = new THREE.MeshStandardMaterial({
+      color: accentHex,
+      emissive: accentHex,
+      emissiveIntensity: 0.35,
+      roughness: 0.4,
+      metalness: 0.3,
+    });
+    const matBoot = new THREE.MeshStandardMaterial({
+      color: isEnemy ? 0x541d1c : 0x70221c,
+      roughness: 0.6,
+      metalness: 0.25,
+    });
+
+    // Main sculpted stealth destroyer hull (forward is -Z in ship local space)
+    const hullShape = new THREE.Shape();
+    hullShape.moveTo(0, -17.5);       // Sharp clipper bow
+    hullShape.quadraticCurveTo(2.6, -12.5, 3.25, -6.5);
+    hullShape.lineTo(3.45, 7.5);
+    hullShape.lineTo(3.0, 14.8);      // Slightly tapered transom
+    hullShape.lineTo(-3.0, 14.8);
+    hullShape.lineTo(-3.45, 7.5);
+    hullShape.lineTo(-3.25, -6.5);
+    hullShape.quadraticCurveTo(-2.6, -12.5, 0, -17.5);
+
+    const hullGeo = new THREE.ExtrudeGeometry(hullShape, {
+      depth: 3.1,
+      bevelEnabled: true,
+      bevelThickness: 0.35,
+      bevelSize: 0.22,
+      bevelSegments: 2,
+    });
+    hullGeo.rotateX(Math.PI / 2); // Depth extends downward along -Y
+    // Re-map planar UV nicely along hull sides
+    const hPos = hullGeo.attributes.position;
+    const hUv = hullGeo.attributes.uv;
+    for (let i = 0; i < hPos.count; i++) {
+      const y = hPos.getY(i);
+      const z = hPos.getZ(i);
+      hUv.setXY(i, (z + 17.5) / 33, (y + 3.4) / 3.8);
+    }
+    hUv.needsUpdate = true;
+    const hull = new THREE.Mesh(hullGeo, matHull);
+    hull.position.y = 2.05;
+    tilt.add(hull);
+
+    // Lower red anti-fouling hull visible during wave rolls & sinking
+    const lowerHull = new THREE.Mesh(hullGeo, matBoot);
+    lowerHull.scale.set(0.92, 0.55, 0.96);
+    lowerHull.position.y = -0.35;
+    tilt.add(lowerHull);
+
+    // Textured main flight/weather deck overlay
+    const deckShape = hullShape;
+    const deckGeo = new THREE.ShapeGeometry(deckShape);
+    deckGeo.rotateX(Math.PI / 2);
+    const dPos = deckGeo.attributes.position;
+    const dUv = deckGeo.attributes.uv;
+    for (let i = 0; i < dPos.count; i++) {
+      dUv.setXY(i, (dPos.getX(i) + 3.5) / 7.0, (dPos.getZ(i) + 17.5) / 32.5);
+    }
+    dUv.needsUpdate = true;
+    const deck = new THREE.Mesh(deckGeo, matDeck);
+    deck.position.y = 2.43;
+    tilt.add(deck);
+
+    // Side bulwark coamings / stealth skirts for rich silhouette
+    [-3.12, 3.12].forEach((side) => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, 20.5), matSuper);
+      rail.position.set(side, 2.66, 3.2);
+      tilt.add(rail);
+    });
+
+    // Forward breakwater (classic destroyer V-shield ahead of VLS)
+    const bwLeft = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.72, 0.28), matSuper);
+    bwLeft.position.set(-1.1, 2.75, -10.8);
+    bwLeft.rotation.y = 0.42;
+    const bwRight = bwLeft.clone();
+    bwRight.position.x = 1.1;
+    bwRight.rotation.y = -0.42;
+    tilt.add(bwLeft, bwRight);
+
+    // Foredeck 127mm Stealth Naval Gun Turret
+    const turretGroup = new THREE.Group();
+    turretGroup.position.set(0, 2.45, -12.6);
+    const turretBase = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.38, 1.05, 6), matSuper);
+    turretBase.position.y = 0.5;
+    turretBase.rotation.y = Math.PI / 6;
+    const turretBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.17, 3.4, 8), matDarkMetal);
+    turretBarrel.rotation.x = Math.PI / 2 - 0.18;
+    turretBarrel.position.set(0, 0.76, -1.7);
+    turretGroup.add(turretBase, turretBarrel);
+    tilt.add(turretGroup);
+
+    // Forward VLS Vertical Launch System cell bay
+    const vlsBay = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 3.4), matVls);
+    vlsBay.position.set(0, 2.52, -8.3);
+    tilt.add(vlsBay);
+
+    // Midship secondary VLS / anti-ship missile rack angled launchers
+    [-1.7, 1.7].forEach((side) => {
+      const rack = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.85, 2.4), matDarkMetal);
+      rack.position.set(side, 4.1, 2.8);
+      rack.rotation.x = -0.35;
+      tilt.add(rack);
+    });
+
+    // Main Tiered Stealth Superstructure
+    const deckHouse1 = new THREE.Mesh(new THREE.BoxGeometry(5.3, 2.2, 12.2), matSuper);
+    deckHouse1.position.set(0, 3.5, -0.4);
+    tilt.add(deckHouse1);
+
+    // Beveled angled tumblehome side flanks for sleek Modern Warships profile
+    [-2.78, 2.78].forEach((side) => {
+      const flank = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.25, 11.4), matSuper);
+      flank.position.set(side, 3.5, -0.4);
+      flank.rotation.z = side > 0 ? 0.18 : -0.18;
+      tilt.add(flank);
+    });
+
+    // Helipad Hangar (aft section facing player camera!)
+    const hangar = new THREE.Mesh(new THREE.BoxGeometry(4.8, 2.55, 5.1), matSuper);
+    hangar.position.set(0, 3.68, 6.2);
+    tilt.add(hangar);
+
+    // Dark recessed twin hangar bay doors visible straight from player camera
+    [-1.08, 1.08].forEach((hx) => {
+      const door = new THREE.Mesh(new THREE.BoxGeometry(1.65, 1.9, 0.18), matDarkMetal);
+      door.position.set(hx, 3.35, 8.74);
+      tilt.add(door);
+    });
+    // Subtle glowing green/amber flight-deck status lights
+    const statusMat = new THREE.MeshBasicMaterial({ color: isEnemy ? 0xff4b3a : 0x42ffb8 });
+    [-2.0, 2.0].forEach((lx) => {
+      const st = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), statusMat);
+      st.position.set(lx, 4.72, 8.78);
+      tilt.add(st);
+    });
+    // Perimeter helipad amber deck edge markers
+    const padLightMat = new THREE.MeshBasicMaterial({ color: isEnemy ? 0xff623b : 0xffbe3b });
+    [
+      [-2.3, 10.0], [2.3, 10.0], [-2.2, 13.6], [2.2, 13.6], [0, 14.3]
+    ].forEach(([px, pz]) => {
+      const pl = new THREE.Mesh(new THREE.SphereGeometry(0.13, 6, 6), padLightMat);
+      pl.position.set(px, 2.52, pz);
+      tilt.add(pl);
+    });
+
+    // Tier 2: Bridge Block + Phased-Array Radar Panels
+    const bridgeBase = new THREE.Mesh(new THREE.BoxGeometry(4.35, 1.9, 6.2), matSuper);
+    bridgeBase.position.set(0, 5.45, -2.55);
+    tilt.add(bridgeBase);
+
+    // Wing sponsons (classic AEGIS silhouette)
+    const wings = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.55, 1.65), matSuper);
+    wings.position.set(0, 5.95, -4.4);
+    tilt.add(wings);
+
+    // Wrap-around dark tinted bridge windows
+    const winFront = new THREE.Mesh(new THREE.BoxGeometry(3.85, 0.52, 1.8), matGlass);
+    winFront.position.set(0, 6.0, -4.82);
+    tilt.add(winFront);
+
+    // Octagonal AEGIS SPY-1 radar panels on angled superstructure faces
+    const spyMat = new THREE.MeshStandardMaterial({
+      color: 0x3b4856,
+      roughness: 0.35,
+      metalness: 0.55,
+    });
+    [
+      { x: -1.45, z: -5.66, ry: 0.25 },
+      { x: 1.45, z: -5.66, ry: -0.25 },
+      { x: -2.2, z: -2.8, ry: Math.PI / 2 },
+      { x: 2.2, z: -2.8, ry: -Math.PI / 2 },
+    ].forEach((p) => {
+      const spy = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.14, 8), spyMat);
+      spy.rotation.x = Math.PI / 2;
+      spy.rotation.z = Math.PI / 8;
+      spy.rotation.y = p.ry;
+      spy.position.set(p.x, 5.15, p.z);
+      tilt.add(spy);
+    });
+
+    // Optional extra upper tier for larger cruisers / dreadnoughts
+    if (superLevels >= 3) {
+      const tier3 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.5, 4.1), matSuper);
+      tier3.position.set(0, 7.05, -2.1);
+      tilt.add(tier3);
+    }
+
+    // Sloped Exhaust Funnels (twin funnels for sleek modern look)
+    const funnelPositions = superLevels >= 4 ? [-1.1, 1.1] : [0];
+    funnelPositions.forEach((fx) => {
+      const f = new THREE.Mesh(new THREE.BoxGeometry(superLevels >= 4 ? 1.5 : 2.1, 2.3, 3.0), matSuper);
+      f.position.set(fx, 5.65, 2.1);
+      f.rotation.x = 0.16;
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(superLevels >= 4 ? 1.58 : 2.18, 0.38, 3.1), matDarkMetal);
+      cap.position.set(fx, 6.82, 2.28);
+      cap.rotation.x = 0.16;
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(superLevels >= 4 ? 1.56 : 2.16, 0.22, 3.06), matAccent);
+      stripe.position.set(fx, 6.32, 2.2);
+      stripe.rotation.x = 0.16;
+      tilt.add(f, cap, stripe);
+    });
+
+    // Aft funnel/bridge mast with rotating X-band radar array
+    const mastY = superLevels >= 3 ? 7.75 : 6.4;
+    const mastBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.95, 3.6, 6), matSuper);
+    mastBase.position.set(0, mastY + 1.6, -2.25);
+    tilt.add(mastBase);
+
+    const radarPlatform = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.22, 0.95), matDarkMetal);
+    radarPlatform.position.set(0, mastY + 2.25, -2.25);
+    tilt.add(radarPlatform);
+
+    const radarSpinner = new THREE.Group();
+    radarSpinner.position.set(0, mastY + 3.45, -2.25);
+    const radarBar = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.32, 0.42), matRadome);
+    const radarHub = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.45, 8), matDarkMetal);
+    radarSpinner.add(radarBar, radarHub);
+    tilt.add(radarSpinner);
+
+    // Secondary mast / antenna spire
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.16, 3.1, 6), matDarkMetal);
+    spire.position.set(0, mastY + 4.85, -2.25);
+    tilt.add(spire);
+
+    // SATCOM white radome spheres
+    [[-1.3, 6.95, 0.65], [1.3, 6.95, 0.65], [0, 5.25, 4.9]].forEach(([rx, ry, rz]) => {
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), matRadome);
+      dome.position.set(rx, ry, rz);
+      tilt.add(dome);
+    });
+
+    // CIWS Phalanx rotary defense turret (aft roof on player ship — visible and animates!)
+    const ciwsGroup = new THREE.Group();
+    ciwsGroup.position.set(0, 5.0, 7.6);
+    const ciwsBase = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.72, 0.48, 10), matDarkMetal);
+    const ciwsDome = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.46, 0.9, 8), matRadome);
+    ciwsDome.position.y = 0.65;
+    const ciwsCap = new THREE.Mesh(new THREE.SphereGeometry(0.36, 8, 6), matRadome);
+    ciwsCap.position.y = 1.1;
+    const ciwsBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 1.35, 6), matDarkMetal);
+    ciwsBarrel.rotation.x = Math.PI / 2 - 0.3;
+    ciwsBarrel.position.set(0, 0.58, 0.62);
+    ciwsGroup.add(ciwsBase, ciwsDome, ciwsCap, ciwsBarrel);
+    tilt.add(ciwsGroup);
+
+    // Navigation lights (port red, starboard green, masthead blink)
+    const navRed = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 6), new THREE.MeshBasicMaterial({ color: 0xff2b2b }));
+    navRed.position.set(-2.85, 6.22, -4.4);
+    const navGreen = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 6), new THREE.MeshBasicMaterial({ color: 0x26ff6f }));
+    navGreen.position.set(2.85, 6.22, -4.4);
+    const navTop = new THREE.Mesh(new THREE.SphereGeometry(0.2, 6, 6), new THREE.MeshBasicMaterial({ color: isEnemy ? 0xff4433 : 0xffffff }));
+    navTop.position.set(0, mastY + 6.42, -2.25);
+    tilt.add(navRed, navGreen, navTop);
+
+    // Rear animated V-wake plane sitting just on the water surface
+    const wakeMat = new THREE.MeshBasicMaterial({
+      map: TEX_WAKE,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    });
+    const wake = new THREE.Mesh(new THREE.PlaneGeometry(18, 42), wakeMat);
+    wake.rotation.x = -Math.PI / 2;
+    wake.position.set(0, 0.18, 25.5);
+    root.add(wake);
+
+    // Bow foam splash collar
+    const bowFoam = new THREE.Mesh(
+      new THREE.RingGeometry(1.1, 4.4, 14),
+      new THREE.MeshBasicMaterial({
+        color: 0xdff5ff,
+        transparent: true,
+        opacity: 0.38,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    bowFoam.rotation.x = -Math.PI / 2;
+    bowFoam.scale.set(0.85, 1.45, 1);
+    bowFoam.position.set(0, 0.15, -14.8);
+    root.add(bowFoam);
+
+    // Custom Hex/Fresnel Energy Shield Dome (for player ship)
+    let shieldMesh = null;
+    if (!isEnemy) {
+      const shieldGeo = new THREE.SphereGeometry(19.5, 28, 18);
+      shieldGeo.scale(0.55, 0.56, 1.05);
+      const shieldMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        uniforms: {
+          uTime: { value: 0 },
+          uOpacity: { value: 0 },
+          uHitPulse: { value: 0 },
+        },
+        vertexShader: `
+          varying vec3 vNormalV;
+          varying vec3 vViewPos;
+          varying vec3 vLocalPos;
+          void main() {
+            vLocalPos = position;
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            vViewPos = -mv.xyz;
+            vNormalV = normalize(normalMatrix * normal);
+            gl_Position = projectionMatrix * mv;
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          uniform float uOpacity;
+          uniform float uHitPulse;
+          varying vec3 vNormalV;
+          varying vec3 vViewPos;
+          varying vec3 vLocalPos;
+          void main() {
+            vec3 N = normalize(vNormalV);
+            vec3 V = normalize(vViewPos);
+            float rim = pow(1.0 - abs(dot(N, V)), 2.2);
+            float grid = abs(sin(vLocalPos.z * 0.9 + uTime * 2.2)) * abs(sin(vLocalPos.y * 1.1 - uTime * 1.5));
+            float scan = smoothstep(0.92, 1.0, sin(vLocalPos.z * 0.4 - uTime * 5.0));
+            float hex = smoothstep(0.65, 0.98, grid) * 0.45;
+            vec3 col = mix(vec3(0.12, 0.78, 1.0), vec3(0.75, 0.98, 1.0), rim + uHitPulse * 0.6);
+            float alpha = (rim * 0.82 + hex + scan * 0.25 + uHitPulse * 0.42) * uOpacity;
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
+      });
+      shieldMesh = new THREE.Mesh(shieldGeo, shieldMat);
+      shieldMesh.position.set(0, 3.2, -0.5);
+      shieldMesh.visible = false;
+      tilt.add(shieldMesh);
+    }
+
+    // Muzzle flash sprite for CIWS or VLS
+    const muzzleFlash = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: TEX_GLOW,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        transparent: true,
+        opacity: 0,
+      })
+    );
+    muzzleFlash.scale.set(5, 5, 1);
+    muzzleFlash.position.set(0, 5.6, 8.8);
+    tilt.add(muzzleFlash);
+
+    return {
+      root,
+      tilt,
+      turretGroup,
+      radarSpinner,
+      ciwsGroup,
+      navTop,
+      wake,
+      bowFoam,
+      shieldMesh,
+      muzzleFlash,
+      vlsWorldOffset: new THREE.Vector3(0, 3.2, -8.3),
+      ciwsWorldOffset: new THREE.Vector3(0, 5.8, 7.6),
+      bridgeWorldOffset: new THREE.Vector3(0, 5.8, -2.5),
+      scale: opts.scale || 1,
+    };
+  }
+
+  /* =========================================================================
+     BUILD SHIPS
+     ========================================================================= */
+  const playerShip = buildWarship({
+    isEnemy: false,
+    hullColor: '#8d9ba8',
+    accent: '#27cfff',
+    superLevels: 3,
+    scale: 1.0,
+  });
+  playerShip.root.position.copy(PLAYER_POS);
+  // Subtle dramatic angle so we see rear helipad + right profile + superstructure depth
+  playerShip.root.rotation.y = 0.08;
+  scene.add(playerShip.root);
+
+  let enemyShip = null;
+  function disposeObjectTree(obj) {
+    obj.traverse((child) => {
+      if (child.geometry) child.geometry.dispose();
+      if (child.material) {
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        mats.forEach((m) => {
+          if (m.map && m.map !== TEX_VLS && m.map !== TEX_WAKE && m.map !== TEX_GLOW && m.map !== TEX_SMOKE && m.map !== TEX_FIRE && m.map !== TEX_WATER_DROP) {
+            m.map.dispose();
+          }
+          m.dispose();
+        });
+      }
+    });
+  }
+
+  function spawnEnemyShip(cfg) {
+    if (enemyShip) {
+      scene.remove(enemyShip.root);
+      disposeObjectTree(enemyShip.root);
+    }
+    enemyShip = buildWarship({
+      isEnemy: true,
+      hullColor: cfg.hullColor,
+      accent: cfg.accent,
+      pennant: cfg.enemyName.split(' ')[0],
+      superLevels: cfg.superLevels,
+      scale: cfg.enemyScale,
+    });
+    enemyShip.root.scale.setScalar(cfg.enemyScale);
+    enemyShip.root.position.set(0, 0, ENEMY_BASE_Z);
+    // Broadside-angled heroic silhouette so enemy ship reads clearly from afar
+    enemyShip.root.rotation.y = -Math.PI * 0.62;
+    scene.add(enemyShip.root);
+  }
+
+  /* =========================================================================
+     AIMING TRAJECTORY ARC & 3D TARGET RETICLE
+     ========================================================================= */
+  const ARC_POINTS = 28;
+  const arcGeo = new THREE.BufferGeometry();
+  arcGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARC_POINTS * 3), 3));
+  const arcLine = new THREE.Line(
+    arcGeo,
+    new THREE.LineDashedMaterial({
+      color: 0x56ecff,
+      dashSize: 2.8,
+      gapSize: 1.7,
+      transparent: true,
+      opacity: 0.92,
+    })
+  );
+  arcLine.visible = false;
+  scene.add(arcLine);
+
+  const reticleGroup = new THREE.Group();
+  const retOuter = new THREE.Mesh(
+    new THREE.RingGeometry(6.8, 8.2, 32),
+    new THREE.MeshBasicMaterial({ color: 0x4ae8ff, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false })
+  );
+  retOuter.rotation.x = -Math.PI / 2;
+  const retInner = new THREE.Mesh(
+    new THREE.RingGeometry(2.2, 3.0, 20),
+    new THREE.MeshBasicMaterial({ color: 0xffd25a, side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false })
+  );
+  retInner.rotation.x = -Math.PI / 2;
+  const retGlow = new THREE.Mesh(
+    new THREE.CircleGeometry(7.2, 24),
+    new THREE.MeshBasicMaterial({ color: 0x38e4ff, side: THREE.DoubleSide, transparent: true, opacity: 0.16, depthWrite: false })
+  );
+  retGlow.rotation.x = -Math.PI / 2;
+  reticleGroup.add(retGlow, retOuter, retInner);
+  reticleGroup.visible = false;
+  scene.add(reticleGroup);
+
+  /* =========================================================================
+     MISSILE 3D MESH FACTORY
+     ========================================================================= */
+  const mBodyGeo = new THREE.CylinderGeometry(0.24, 0.28, 3.6, 8);
+  mBodyGeo.rotateX(Math.PI / 2);
+  const mNoseGeo = new THREE.ConeGeometry(0.24, 0.95, 8);
+  mNoseGeo.rotateX(Math.PI / 2);
+  const mFinGeo = new THREE.BoxGeometry(1.15, 0.08, 0.85);
+  const mEnemyMat = new THREE.MeshStandardMaterial({ color: 0xf0f4f8, metalness: 0.4, roughness: 0.35 });
+  const mEnemyTipMat = new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0xaa1810, emissiveIntensity: 0.5 });
+  const mPlayerTipMat = new THREE.MeshStandardMaterial({ color: 0x38e4ff, emissive: 0x1090c0, emissiveIntensity: 0.55 });
+  const mIntTipMat = new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xc28a00, emissiveIntensity: 0.6 });
+  const mFinMat = new THREE.MeshStandardMaterial({ color: 0x2a3138, metalness: 0.6, roughness: 0.4 });
+
+  function createMissileMesh(kind) {
+    const g = new THREE.Group();
+    const scale = kind === 'player' ? 1.4 : kind === 'interceptor' ? 0.95 : 1.32;
+    const body = new THREE.Mesh(mBodyGeo, mEnemyMat);
+    const tipMat = kind === 'player' ? mPlayerTipMat : kind === 'interceptor' ? mIntTipMat : mEnemyTipMat;
+    const nose = new THREE.Mesh(mNoseGeo, tipMat);
+    nose.position.z = 2.25;
+    const finH = new THREE.Mesh(mFinGeo, mFinMat);
+    finH.position.z = -1.2;
+    const finV = finH.clone();
+    finV.rotation.z = Math.PI / 2;
+    const flame = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: TEX_GLOW,
+        color: kind === 'interceptor' ? 0xffe880 : kind === 'player' ? 0xffb85c : 0xff7b3b,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        depthWrite: false,
+      })
+    );
+    flame.scale.set(2.8, 2.8, 1);
+    flame.position.z = -2.25;
+    g.add(body, nose, finH, finV, flame);
+    g.scale.setScalar(scale);
+    g.userData.flame = flame;
+    return g;
+  }
+
+  /* =========================================================================
+     POOLED PARTICLE SYSTEM (Smoke, Fire, Water Splashes, Sparks, Shockwaves)
+     ========================================================================= */
+  const MAX_PARTICLES = 280;
+  const particles = [];
+  const particlePool = [];
+  const particleGroup = new THREE.Group();
+  scene.add(particleGroup);
+
+  for (let i = 0; i < MAX_PARTICLES; i++) {
+    const mat = new THREE.SpriteMaterial({
+      map: TEX_SMOKE,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0,
+    });
+    const sp = new THREE.Sprite(mat);
+    sp.visible = false;
+    particleGroup.add(sp);
+    particlePool.push(sp);
+  }
+
+  function spawnParticle(opts) {
+    const sp = particlePool.pop();
+    if (!sp) return;
+    sp.visible = true;
+    sp.position.copy(opts.pos);
+    sp.material.map = opts.tex || TEX_SMOKE;
+    sp.material.color.setHex(opts.color !== undefined ? opts.color : 0xffffff);
+    sp.material.blending = opts.additive ? THREE.AdditiveBlending : THREE.NormalBlending;
+    sp.material.opacity = opts.opacity !== undefined ? opts.opacity : 0.9;
+    sp.material.rotation = Math.random() * Math.PI * 2;
+    const s0 = opts.sizeStart || 1.2;
+    sp.scale.set(s0, s0, 1);
+    particles.push({
+      sp,
+      vel: opts.vel || new THREE.Vector3(),
+      drag: opts.drag !== undefined ? opts.drag : 0.96,
+      gravity: opts.gravity || 0,
+      age: 0,
+      life: opts.life || 1.0,
+      sizeStart: s0,
+      sizeEnd: opts.sizeEnd !== undefined ? opts.sizeEnd : s0 * 2.5,
+      opacityStart: opts.opacity !== undefined ? opts.opacity : 0.9,
+      rotSpeed: (Math.random() - 0.5) * 1.6,
+    });
+  }
+
+  // Shockwave rings
+  const shockwaves = [];
+  function spawnShockwave(pos, colorHex, maxScale = 16, dur = 0.55) {
+    const mesh = new THREE.Mesh(
+      new THREE.RingGeometry(0.75, 1.0, 28),
+      new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    mesh.position.copy(pos);
+    mesh.rotation.x = -Math.PI / 2;
+    scene.add(mesh);
+    shockwaves.push({ mesh, age: 0, life: dur, maxScale });
+  }
+
+  // Tracer rounds for CIWS auto-gun
+  const tracers = [];
+  const tracerGeo = new THREE.BoxGeometry(0.22, 0.22, 3.8);
+  const tracerMat = new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.95 });
+
+  function spawnTracer(start, targetPos, onArrive) {
+    const mesh = new THREE.Mesh(tracerGeo, tracerMat);
+    mesh.position.copy(start);
+    mesh.lookAt(targetPos);
+    scene.add(mesh);
+    tracers.push({ mesh, start: start.clone(), target: targetPos.clone(), t: 0, speed: 6.5, onArrive });
+  }
+
+  function spawnExplosion(pos, scale = 1.0, colorBias = 0xff7b24) {
+    // Bright fireball core
+    for (let i = 0; i < Math.round(6 * scale); i++) {
+      spawnParticle({
+        pos: pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.5 * scale, (Math.random() - 0.5) * 2.2 * scale, (Math.random() - 0.5) * 2.5 * scale)),
+        vel: new THREE.Vector3((Math.random() - 0.5) * 12 * scale, (2 + Math.random() * 10) * scale, (Math.random() - 0.5) * 12 * scale),
+        tex: TEX_FIRE,
+        color: i % 2 === 0 ? 0xffdfa0 : colorBias,
+        additive: true,
+        sizeStart: 3.0 * scale,
+        sizeEnd: 11.5 * scale,
+        life: 0.38 + Math.random() * 0.26,
+        opacity: 1.0,
+        drag: 0.92,
+      });
+    }
+    // Dark oily blast smoke
+    for (let i = 0; i < Math.round(8 * scale); i++) {
+      spawnParticle({
+        pos: pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3 * scale, Math.random() * 2 * scale, (Math.random() - 0.5) * 3 * scale)),
+        vel: new THREE.Vector3((Math.random() - 0.5) * 9 * scale, (4 + Math.random() * 10) * scale, (Math.random() - 0.5) * 9 * scale),
+        tex: TEX_SMOKE,
+        color: i % 3 === 0 ? 0x555b62 : 0x2a2f35,
+        sizeStart: 2.8 * scale,
+        sizeEnd: 12.5 * scale,
+        life: 0.9 + Math.random() * 0.75,
+        opacity: 0.85,
+        drag: 0.94,
+        gravity: -1.8,
+      });
+    }
+    // Glowing sparks
+    for (let i = 0; i < Math.round(10 * scale); i++) {
+      spawnParticle({
+        pos: pos.clone(),
+        vel: new THREE.Vector3((Math.random() - 0.5) * 32 * scale, (8 + Math.random() * 20) * scale, (Math.random() - 0.5) * 32 * scale),
+        tex: TEX_GLOW,
+        color: 0xffe484,
+        additive: true,
+        sizeStart: 1.3 * scale,
+        sizeEnd: 0.2,
+        life: 0.5 + Math.random() * 0.4,
+        opacity: 1.0,
+        drag: 0.97,
+        gravity: 34,
+      });
+    }
+    spawnShockwave(pos, colorBias, 11 * scale, 0.45 + 0.12 * scale);
+  }
+
+  function spawnWaterSplash(pos, scale = 1.0) {
+    const base = new THREE.Vector3(pos.x, Math.max(0.2, getWaveHeight(pos.x, pos.z, simTime)), pos.z);
+    for (let i = 0; i < Math.round(12 * scale); i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = (1.5 + Math.random() * 6.5) * scale;
+      spawnParticle({
+        pos: base.clone().add(new THREE.Vector3(Math.cos(a) * 1.4 * scale, 0.4, Math.sin(a) * 1.4 * scale)),
+        vel: new THREE.Vector3(Math.cos(a) * r, (14 + Math.random() * 22) * scale, Math.sin(a) * r),
+        tex: TEX_WATER_DROP,
+        color: 0xe6f7ff,
+        sizeStart: 2.2 * scale,
+        sizeEnd: 7.5 * scale,
+        life: 0.72 + Math.random() * 0.45,
+        opacity: 0.92,
+        drag: 0.96,
+        gravity: 36,
+      });
+    }
+    spawnShockwave(base.clone().add(new THREE.Vector3(0, 0.25, 0)), 0xd8f3ff, 12 * scale, 0.65);
+  }
+
+  function spawnShieldImpact(pos) {
+    for (let i = 0; i < 8; i++) {
+      spawnParticle({
+        pos: pos.clone(),
+        vel: new THREE.Vector3((Math.random() - 0.5) * 18, (Math.random() - 0.2) * 16, (Math.random() - 0.5) * 18),
+        tex: TEX_GLOW,
+        color: 0x56f0ff,
+        additive: true,
+        sizeStart: 2.4,
+        sizeEnd: 7.0,
+        life: 0.35 + Math.random() * 0.22,
+        opacity: 0.95,
+        drag: 0.92,
+      });
+    }
+    spawnShockwave(pos, 0x38e4ff, 10, 0.42);
+  }
+
+  /* =========================================================================
+     DOM REFERENCES & HUD HELPERS
+     ========================================================================= */
+  const elHud = document.getElementById('hud');
+  const elMarkerLayer = document.getElementById('marker-layer');
+  const elPlayerHpFill = document.getElementById('player-hp-fill');
+  const elPlayerHpGhost = document.getElementById('player-hp-ghost');
+  const elPlayerHpText = document.getElementById('player-hp-text');
+  const elEnemyHpFill = document.getElementById('enemy-hp-fill');
+  const elEnemyHpGhost = document.getElementById('enemy-hp-ghost');
+  const elEnemyHpText = document.getElementById('enemy-hp-text');
+  const elEnemyName = document.getElementById('enemy-name-text');
+  const elLvlText = document.getElementById('lvl-text');
+  const elScoreText = document.getElementById('score-text');
+  const elWaveText = document.getElementById('wave-text');
+  const elWaveDot = document.getElementById('wave-dot');
+  const elShieldPill = document.getElementById('shield-pill');
+  const elShieldPillTime = document.getElementById('shield-pill-time');
+  const elDamageFlash = document.getElementById('damage-flash');
+  const elShieldFlash = document.getElementById('shield-flash');
+  const elAimHint = document.getElementById('aim-hint');
+  const elDefendTip = document.getElementById('defend-tip');
+  const elBanner = document.getElementById('banner');
+  const elBannerMain = document.getElementById('banner-main');
+  const elBannerSub = document.getElementById('banner-sub');
+  const elDragRing = document.getElementById('drag-ring');
+  const elDragKnob = document.getElementById('drag-knob');
+
+  const btnMute = document.getElementById('mute-btn');
+  const btnPause = document.getElementById('pause-btn');
+  const btnShield = document.getElementById('shield-btn');
+  const btnFire = document.getElementById('fire-btn');
+  const btnGun = document.getElementById('gun-btn');
+  const elShieldSub = document.getElementById('shield-sub');
+  const elShieldCd = document.getElementById('shield-cd-num');
+  const elFireSub = document.getElementById('fire-sub');
+  const elFireCd = document.getElementById('fire-cd-num');
+  const elGunSub = document.getElementById('gun-sub');
+  const elGunCd = document.getElementById('gun-cd-num');
+
+  const screenStart = document.getElementById('start-screen');
+  const screenPause = document.getElementById('pause-screen');
+  const screenWin = document.getElementById('win-screen');
+  const screenLose = document.getElementById('lose-screen');
+
+  function showFloatText(worldPos, text, color = '#fff') {
+    const p = worldPos.clone().project(camera);
+    if (p.z > 1) return;
+    const x = Math.min(Math.max((p.x * 0.5 + 0.5) * window.innerWidth, 56), window.innerWidth - 56);
+    const y = Math.min(Math.max((-p.y * 0.5 + 0.5) * window.innerHeight, 90), window.innerHeight - 140);
+    const div = document.createElement('div');
+    div.className = 'float-label';
+    div.textContent = text;
+    div.style.left = `${x}px`;
+    div.style.top = `${y}px`;
+    div.style.color = color;
+    elMarkerLayer.appendChild(div);
+    setTimeout(() => div.remove(), 980);
+  }
+
+  let bannerTimer = null;
+  function showBanner(main, sub = '', ms = 1750) {
+    elBannerMain.textContent = main;
+    elBannerSub.textContent = sub;
+    elBanner.classList.add('show');
+    if (bannerTimer) clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => elBanner.classList.remove('show'), ms);
+  }
+
+  function vibrate(ms) {
+    try { if (navigator.vibrate) navigator.vibrate(ms); } catch (_) {}
+  }
+
+  /* =========================================================================
+     GAME STATE
+     ========================================================================= */
+  let state = 'start'; // start | playing | paused | sinking | win | lose
+  let level = 1;
+  let cfg = getLevelConfig(1);
+  let score = 0;
+  let bestScore = parseInt(localStorage.getItem(BEST_SCORE_KEY) || '0', 10) || 0;
+  let totalIntercepts = 0;
+  let totalHits = 0;
+
+  let playerMaxHp = 100;
+  let playerHp = 100;
+  let enemyHp = 100;
+
+  let waveNum = 0;
+  let waveTimer = 1.6;
+  let simTime = 0;
+  let timeScale = 1.0;
+  let sinkTimer = 0;
+  let sinkingTarget = null; // 'enemy' | 'player'
+  let sinkExplodeTick = 0;
+  let shakeAmount = 0;
+  let damageSmokeTimer = 0;
+  let enemyDamageSmokeTimer = 0;
+  let firstInterceptDone = false;
+
+  // Ability states
+  let shieldActiveTimer = 0;
+  let shieldCd = 0;
+  let shieldHitPulse = 0;
+
+  let gunAmmo = GUN_MAX_AMMO;
+  let gunCd = 0;
+  let gunActive = false;
+  let gunShotTimer = 0;
+
+  let fireCd = 0;
+  let interceptCd = 0;
+
+  // Active missiles
+  const enemyMissiles = [];
+  const interceptors = [];
+  const playerMissiles = [];
+  const pendingLaunches = [];
+  const markerMap = new Map(); // missile -> DOM elements
+  let enemyMarkerEl = null;
+  let bowSprayTimer = 0;
+
+  function ensureEnemyMarker() {
+    if (enemyMarkerEl && enemyMarkerEl.isConnected) return enemyMarkerEl;
+    enemyMarkerEl = document.createElement('div');
+    enemyMarkerEl.className = 'enemy-marker';
+    enemyMarkerEl.innerHTML = `<div class="em-tag">TARGET</div><div class="em-diamond"></div>`;
+    elMarkerLayer.appendChild(enemyMarkerEl);
+    return enemyMarkerEl;
+  }
+
+  // Aiming state
+  let isAiming = false;
+  let aimPointerId = null;
+  let aimStartX = 0;
+  let aimStartY = 0;
+  let aimTarget = new THREE.Vector3(0, 0.5, ENEMY_BASE_Z);
+  let aimLocked = false;
+  let aimDragged = false;
+
+  spawnEnemyShip(cfg);
+
+  /* =========================================================================
+     SCREEN / RESIZE HANDLING (Portrait Mobile-First Dynamic FOV)
+     ========================================================================= */
+  function handleResize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    renderer.setSize(w, h, false);
+    const aspect = w / h;
+    camera.aspect = aspect;
+    // Widen vertical FOV slightly in narrow portrait so ships & flanking missile arcs stay framed
+    camera.fov = aspect < 0.72 ? 60 : aspect < 1.0 ? 54 : 45;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', handleResize);
+  handleResize();
+
+  /* =========================================================================
+     RESET & LEVEL MANAGEMENT
+     ========================================================================= */
+  function clearEntities() {
+    [...enemyMissiles, ...interceptors, ...playerMissiles].forEach((m) => {
+      scene.remove(m.mesh);
+      if (m.dom) m.dom.remove();
+      if (m.reticle) m.reticle.remove();
+    });
+    enemyMissiles.length = 0;
+    interceptors.length = 0;
+    playerMissiles.length = 0;
+    pendingLaunches.length = 0;
+    markerMap.clear();
+    elMarkerLayer.innerHTML = '';
+    enemyMarkerEl = null;
+
+    tracers.forEach((tr) => scene.remove(tr.mesh));
+    tracers.length = 0;
+    shockwaves.forEach((sw) => scene.remove(sw.mesh));
+    shockwaves.length = 0;
+  }
+
+  function startLevel(lvl, resetScoreAndHp = false) {
+    level = lvl;
+    cfg = getLevelConfig(level);
+    clearEntities();
+
+    if (resetScoreAndHp) {
+      score = 0;
+      totalIntercepts = 0;
+      totalHits = 0;
+      playerHp = playerMaxHp;
+    }
+
+    enemyHp = cfg.enemyMaxHp;
+    spawnEnemyShip(cfg);
+
+    // Reset player ship transform
+    playerShip.root.position.copy(PLAYER_POS);
+    playerShip.tilt.rotation.set(0, 0, 0);
+    playerShip.tilt.position.set(0, 0, 0);
+
+    waveNum = 0;
+    waveTimer = 1.5;
+    timeScale = 1.0;
+    sinkTimer = 0;
+    sinkingTarget = null;
+    shakeAmount = 0;
+
+    shieldActiveTimer = 0;
+    shieldCd = 0;
+    shieldHitPulse = 0;
+    gunAmmo = GUN_MAX_AMMO;
+    gunCd = 0;
+    gunActive = false;
+    gunShotTimer = 0;
+    fireCd = 0;
+    interceptCd = 0;
+    cancelAim();
+
+    if (playerShip.shieldMesh) playerShip.shieldMesh.visible = false;
+
+    state = 'playing';
+    screenStart.classList.add('hidden');
+    screenPause.classList.add('hidden');
+    screenWin.classList.add('hidden');
+    screenLose.classList.add('hidden');
+    elHud.classList.remove('hidden');
+
+    if (!firstInterceptDone && level === 1) {
+      elDefendTip.classList.add('show');
+    }
+
+    updateHud(true);
+    showBanner(`LEVEL ${level}`, cfg.enemyName, 1900);
+  }
+
+  function updateHud(snapGhost = false) {
+    const pPct = Math.max(0, (playerHp / playerMaxHp) * 100);
+    const ePct = Math.max(0, (enemyHp / cfg.enemyMaxHp) * 100);
+    elPlayerHpFill.style.width = `${pPct}%`;
+    elEnemyHpFill.style.width = `${ePct}%`;
+    if (snapGhost) {
+      elPlayerHpGhost.style.width = `${pPct}%`;
+      elEnemyHpGhost.style.width = `${ePct}%`;
+    } else {
+      elPlayerHpGhost.style.width = `${pPct}%`;
+      elEnemyHpGhost.style.width = `${ePct}%`;
+    }
+
+    // Dynamic player health bar color
+    if (pPct > 55) elPlayerHpFill.style.background = 'linear-gradient(90deg, #10b974, #40f2a0)';
+    else if (pPct > 28) elPlayerHpFill.style.background = 'linear-gradient(90deg, #e69d12, #ffd84a)';
+    else elPlayerHpFill.style.background = 'linear-gradient(90deg, #d92638, #ff6259)';
+
+    elPlayerHpText.textContent = Math.max(0, Math.round(playerHp));
+    elEnemyHpText.textContent = Math.max(0, Math.round(enemyHp));
+    elEnemyName.textContent = cfg.enemyName;
+    elLvlText.textContent = `LVL ${level}`;
+    elScoreText.textContent = score.toLocaleString();
+    elWaveText.textContent = `WAVE ${Math.max(1, waveNum)}`;
+    elWaveDot.classList.toggle('alert', enemyMissiles.length > 0);
+
+    // Shield UI
+    if (shieldActiveTimer > 0) {
+      elShieldPill.classList.add('show');
+      elShieldPillTime.textContent = `${shieldActiveTimer.toFixed(1)}s`;
+      btnShield.classList.add('active-glow');
+      btnShield.classList.remove('on-cooldown');
+      elShieldSub.textContent = 'ACTIVE';
+      btnShield.style.setProperty('--cd-deg', '0deg');
+    } else {
+      elShieldPill.classList.remove('show');
+      btnShield.classList.remove('active-glow');
+      if (shieldCd > 0) {
+        btnShield.classList.add('on-cooldown');
+        const deg = (shieldCd / SHIELD_COOLDOWN) * 360;
+        btnShield.style.setProperty('--cd-deg', `${deg}deg`);
+        elShieldCd.textContent = Math.ceil(shieldCd);
+        elShieldSub.textContent = `${Math.ceil(shieldCd)}s`;
+      } else {
+        btnShield.classList.remove('on-cooldown');
+        btnShield.style.setProperty('--cd-deg', '0deg');
+        elShieldSub.textContent = 'READY';
+      }
+    }
+
+    // Fire UI
+    if (fireCd > 0 && !isAiming) {
+      btnFire.classList.add('on-cooldown');
+      const deg = (fireCd / cfg.playerFireCooldown) * 360;
+      btnFire.style.setProperty('--cd-deg', `${deg}deg`);
+      elFireCd.textContent = fireCd.toFixed(1);
+      elFireSub.textContent = 'RELOAD';
+    } else {
+      btnFire.classList.remove('on-cooldown');
+      btnFire.style.setProperty('--cd-deg', '0deg');
+      elFireSub.textContent = isAiming ? 'RELEASE!' : 'HOLD & AIM';
+    }
+
+    // Gun UI
+    btnGun.classList.toggle('firing', gunActive);
+    if (gunCd > 0) {
+      btnGun.classList.add('on-cooldown');
+      const deg = (gunCd / GUN_COOLDOWN) * 360;
+      btnGun.style.setProperty('--cd-deg', `${deg}deg`);
+      elGunCd.textContent = Math.ceil(gunCd);
+      elGunSub.textContent = 'RELOAD';
+    } else {
+      btnGun.classList.remove('on-cooldown');
+      btnGun.style.setProperty('--cd-deg', '0deg');
+      elGunSub.textContent = `${gunAmmo}/${GUN_MAX_AMMO}`;
+    }
+  }
+
+  /* =========================================================================
+     ENEMY MISSILE WAVE SPAWNING (Multi-Angle Curves!)
+     ========================================================================= */
+  function spawnEnemyWave() {
+    waveNum++;
+    const count = cfg.waveBaseCount + (waveNum % 3 === 0 ? 1 : 0);
+    showBanner(`WAVE ${waveNum}`, `${count} MISSILES INBOUND`, 1350);
+    audio.playWarningPing();
+
+    for (let i = 0; i < count; i++) {
+      const delay = i * Math.max(0.28, 0.68 - level * 0.045);
+      pendingLaunches.push({ delay, index: i, total: count });
+    }
+  }
+
+  function launchEnemyMissile(index, total) {
+    const start = enemyShip.root.position.clone().add(new THREE.Vector3(
+      (Math.random() - 0.5) * 4,
+      5.5,
+      (Math.random() - 0.5) * 4
+    ));
+    const end = PLAYER_POS.clone().add(new THREE.Vector3(
+      (Math.random() - 0.5) * 3.8,
+      2.6 + Math.random() * 2.2,
+      (Math.random() - 0.5) * 5.0
+    ));
+
+    // Varied flanking arcs: wide left, wide right, high plunging, low sea-skimmer
+    const pattern = (index + waveNum) % 4;
+    let lateral = 0;
+    let peakY = 26;
+    if (pattern === 0) { lateral = -34 - Math.random() * 20; peakY = 22 + Math.random() * 12; }
+    else if (pattern === 1) { lateral = 34 + Math.random() * 20; peakY = 22 + Math.random() * 12; }
+    else if (pattern === 2) { lateral = (Math.random() - 0.5) * 26; peakY = 42 + Math.random() * 12; }
+    else { lateral = (Math.random() - 0.5) * 44; peakY = 12 + Math.random() * 6; }
+
+    const mid1 = new THREE.Vector3(
+      THREE.MathUtils.lerp(start.x, end.x, 0.35) + lateral,
+      peakY,
+      THREE.MathUtils.lerp(start.z, end.z, 0.35)
+    );
+    const mid2 = new THREE.Vector3(
+      THREE.MathUtils.lerp(start.x, end.x, 0.72) + lateral * 0.45,
+      peakY * 0.58 + 6,
+      THREE.MathUtils.lerp(start.z, end.z, 0.72)
+    );
+
+    const mesh = createMissileMesh('enemy');
+    mesh.position.copy(start);
+    scene.add(mesh);
+
+    // Warning arrow + on-screen tap reticle DOM elements
+    const arrow = document.createElement('div');
+    arrow.className = 'warn-arrow';
+    arrow.innerHTML = `<svg viewBox="0 0 24 24" fill="#ff3f38"><path d="M12 2L21 20L12 16L3 20L12 2Z" stroke="#ffe5c4" stroke-width="1.4"/></svg><span class="dist">99</span>`;
+    elMarkerLayer.appendChild(arrow);
+
+    const reticle = document.createElement('div');
+    reticle.className = 'missile-reticle';
+    elMarkerLayer.appendChild(reticle);
+
+    // Subtle enemy launch puff
+    spawnParticle({
+      pos: start.clone(),
+      vel: new THREE.Vector3(0, 6, 0),
+      tex: TEX_FIRE,
+      color: 0xffb347,
+      additive: true,
+      sizeStart: 3.5,
+      sizeEnd: 8,
+      life: 0.28,
+      opacity: 0.9,
+    });
+    spawnParticle({
+      pos: start.clone(),
+      vel: new THREE.Vector3((Math.random() - 0.5) * 4, 8, (Math.random() - 0.5) * 4),
+      tex: TEX_SMOKE,
+      color: 0xe6eef4,
+      sizeStart: 2.5,
+      sizeEnd: 9,
+      life: 0.85,
+      opacity: 0.65,
+    });
+
+    enemyMissiles.push({
+      mesh,
+      dom: arrow,
+      reticle,
+      p0: start,
+      p1: mid1,
+      p2: mid2,
+      p3: end,
+      t: 0,
+      speed: cfg.missileSpeed * (0.9 + Math.random() * 0.24),
+      smokeTimer: 0,
+      targeted: false,
+      hp: 1,
+      id: Math.random(),
+    });
+
+    audio.playLaunch('enemy');
+  }
+
+  function evalCubicBezier(p0, p1, p2, p3, t, out) {
+    const it = 1 - t;
+    const it2 = it * it;
+    const t2 = t * t;
+    const a = it2 * it;
+    const b = 3 * it2 * t;
+    const c = 3 * it * t2;
+    const d = t2 * t;
+    out.set(
+      a * p0.x + b * p1.x + c * p2.x + d * p3.x,
+      a * p0.y + b * p1.y + c * p2.y + d * p3.y,
+      a * p0.z + b * p1.z + c * p2.z + d * p3.z
+    );
+    return out;
+  }
+
+  /* =========================================================================
+     DEFENSE: TAP-TO-INTERCEPT, AUTO-GUN (CIWS) & SHIELD
+     ========================================================================= */
+  function launchInterceptor(targetMissile) {
+    if (interceptCd > 0 || !targetMissile || targetMissile.targeted) return false;
+    interceptCd = INTERCEPT_COOLDOWN;
+    targetMissile.targeted = true;
+    firstInterceptDone = true;
+    elDefendTip.classList.remove('show');
+
+    const start = playerShip.root.position.clone().add(playerShip.vlsWorldOffset);
+    const mesh = createMissileMesh('interceptor');
+    mesh.position.copy(start);
+    scene.add(mesh);
+
+    // Crisp VLS launch flash
+    spawnParticle({
+      pos: start.clone(),
+      vel: new THREE.Vector3(0, 8, 0),
+      tex: TEX_FIRE,
+      color: 0xffe484,
+      additive: true,
+      sizeStart: 2.2,
+      sizeEnd: 5.5,
+      life: 0.2,
+      opacity: 1,
+    });
+    spawnParticle({
+      pos: start.clone(),
+      vel: new THREE.Vector3(0, 5, 2),
+      tex: TEX_SMOKE,
+      color: 0xffffff,
+      sizeStart: 1.8,
+      sizeEnd: 6.2,
+      life: 0.55,
+      opacity: 0.72,
+    });
+
+    interceptors.push({
+      mesh,
+      target: targetMissile,
+      pos: start.clone(),
+      speed: 138,
+      age: 0,
+      smokeTimer: 0,
+    });
+
+    audio.playLaunch('interceptor');
+    vibrate(12);
+    return true;
+  }
+
+  function destroyEnemyMissile(m, byText, pts, explosionScale = 0.78) {
+    const idx = enemyMissiles.indexOf(m);
+    if (idx === -1) return;
+    enemyMissiles.splice(idx, 1);
+    const pos = m.mesh.position.clone();
+    scene.remove(m.mesh);
+    if (m.dom) m.dom.remove();
+    if (m.reticle) m.reticle.remove();
+
+    spawnExplosion(pos, explosionScale, 0xff9436);
+    if (pts > 0) {
+      score += pts;
+      totalIntercepts++;
+      showFloatText(pos, `${byText} +${pts}`, '#67f2ff');
+    }
+    shakeAmount = Math.max(shakeAmount, 0.22);
+    audio.playExplosion('mid');
+  }
+
+  function tryTapIntercept(clientX, clientY) {
+    if (state !== 'playing' || enemyMissiles.length === 0) return;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    let best = null;
+    let bestDist = 56; // Generous mobile-friendly tap radius
+
+    for (const m of enemyMissiles) {
+      if (m.targeted) continue;
+      const proj = m.mesh.position.clone().project(camera);
+      if (proj.z > 1) continue;
+      const sx = (proj.x * 0.5 + 0.5) * w;
+      const sy = (-proj.y * 0.5 + 0.5) * h;
+      const d = Math.hypot(sx - clientX, sy - clientY);
+      if (d < bestDist) {
+        bestDist = d;
+        best = m;
+      }
+    }
+    if (best) {
+      launchInterceptor(best);
+    }
+  }
+
+  function activateShield() {
+    if (state !== 'playing' || shieldCd > 0 || shieldActiveTimer > 0) return;
+    shieldActiveTimer = SHIELD_DURATION;
+    shieldCd = SHIELD_COOLDOWN;
+    if (playerShip.shieldMesh) playerShip.shieldMesh.visible = true;
+    audio.playShieldOn();
+    vibrate(25);
+    showFloatText(playerShip.root.position.clone().add(new THREE.Vector3(0, 10, 0)), 'SHIELD ONLINE', '#58f2ff');
+    elShieldFlash.style.opacity = '0.7';
+    setTimeout(() => (elShieldFlash.style.opacity = '0'), 220);
+  }
+
+  function activateGun() {
+    if (state !== 'playing' || gunCd > 0 || gunAmmo <= 0) return;
+    gunActive = !gunActive;
+    if (gunActive) vibrate(15);
+  }
+
+  function fireGunStep(dt) {
+    if (!gunActive) return;
+    if (gunAmmo <= 0) {
+      gunActive = false;
+      gunCd = GUN_COOLDOWN;
+      return;
+    }
+    gunShotTimer -= dt;
+    if (gunShotTimer > 0) return;
+    gunShotTimer = GUN_FIRE_INTERVAL;
+
+    // Pick closest incoming missile (preferring untargeted)
+    let target = null;
+    let bestT = -1;
+    for (const m of enemyMissiles) {
+      const scoreT = m.t + (m.targeted ? -0.35 : 0);
+      if (scoreT > bestT) {
+        bestT = scoreT;
+        target = m;
+      }
+    }
+
+    if (!target) {
+      // Wait quietly if no missile is in the sky
+      gunShotTimer = 0.14;
+      return;
+    }
+
+    gunAmmo--;
+    const origin = playerShip.root.position.clone().add(playerShip.ciwsWorldOffset);
+    playerShip.ciwsGroup.lookAt(target.mesh.position);
+    playerShip.muzzleFlash.material.opacity = 0.95;
+    playerShip.muzzleFlash.scale.setScalar(3.6 + Math.random() * 2.2);
+
+    const spread = new THREE.Vector3((Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 1.4);
+    const shotTarget = target.mesh.position.clone().add(spread);
+    audio.playGunShot();
+
+    // High chance each round shreds the incoming missile
+    const hitChance = 0.44;
+    const willKill = Math.random() < hitChance;
+    spawnTracer(origin, shotTarget, () => {
+      if (willKill && enemyMissiles.includes(target)) {
+        destroyEnemyMissile(target, 'CIWS', 40, 0.68);
+      } else {
+        spawnParticle({
+          pos: shotTarget,
+          tex: TEX_GLOW,
+          color: 0xffdf7a,
+          additive: true,
+          sizeStart: 1.6,
+          sizeEnd: 3.4,
+          life: 0.15,
+          opacity: 0.9,
+        });
+      }
+    });
+
+    if (gunAmmo <= 0) {
+      gunActive = false;
+      gunCd = GUN_COOLDOWN;
+      showFloatText(playerShip.root.position.clone().add(new THREE.Vector3(0, 9, 0)), 'CIWS RELOADING', '#ffd966');
+    }
+  }
+
+  /* =========================================================================
+     ATTACK: FIRE BUTTON HOLD -> DRAG TO AIM -> RELEASE TO LAUNCH
+     ========================================================================= */
+  function startAim(pointerId, cx, cy) {
+    if (state !== 'playing' || fireCd > 0) return;
+    audio.unlock();
+    isAiming = true;
+    aimPointerId = pointerId;
+    aimStartX = cx;
+    aimStartY = cy;
+    aimDragged = false;
+
+    // Default reticle begins near enemy ship
+    aimTarget.set(enemyShip.root.position.x, 0.5, enemyShip.root.position.z);
+    updateAimLock();
+
+    btnFire.classList.add('aiming');
+    elAimHint.classList.add('show');
+    elDragRing.style.left = `${cx}px`;
+    elDragRing.style.top = `${cy}px`;
+    elDragKnob.style.transform = 'translate(-50%, -50%)';
+    elDragRing.classList.add('show');
+    arcLine.visible = true;
+    reticleGroup.visible = true;
+    updateAimVisuals();
+  }
+
+  function moveAim(cx, cy) {
+    if (!isAiming) return;
+    const dx = cx - aimStartX;
+    const dy = cy - aimStartY;
+    if (Math.hypot(dx, dy) > 8) aimDragged = true;
+
+    const maxR = 46;
+    const len = Math.hypot(dx, dy);
+    const clampedLen = Math.min(len, maxR);
+    const kx = len > 0 ? (dx / len) * clampedLen : 0;
+    const ky = len > 0 ? (dy / len) * clampedLen : 0;
+    elDragKnob.style.transform = `translate(calc(-50% + ${kx}px), calc(-50% + ${ky}px))`;
+
+    // Map drag directly around enemy zone for effortless mobile aiming
+    const baseEx = enemyShip.root.position.x;
+    const baseEz = enemyShip.root.position.z;
+    const tx = THREE.MathUtils.clamp(baseEx + dx * 0.52, -46, 46);
+    const tz = THREE.MathUtils.clamp(baseEz + dy * 0.42, -124, -68);
+    aimTarget.set(tx, 0.5, tz);
+    updateAimLock();
+  }
+
+  function updateAimLock() {
+    const d = Math.hypot(aimTarget.x - enemyShip.root.position.x, aimTarget.z - enemyShip.root.position.z);
+    const lockRadius = 15.5 * cfg.enemyScale;
+    aimLocked = d < lockRadius;
+    elAimHint.classList.toggle('locked', aimLocked);
+    elAimHint.textContent = aimLocked ? 'TARGET LOCKED • RELEASE!' : 'DRAG TO AIM • RELEASE TO FIRE';
+    retOuter.material.color.setHex(aimLocked ? 0xff7b24 : 0x4ae8ff);
+    retGlow.material.color.setHex(aimLocked ? 0xff5a24 : 0x38e4ff);
+    arcLine.material.color.setHex(aimLocked ? 0xffa83b : 0x56ecff);
+  }
+
+  function updateAimVisuals() {
+    if (!isAiming) return;
+    const start = playerShip.root.position.clone().add(playerShip.vlsWorldOffset);
+    const end = aimTarget.clone();
+    end.y = aimLocked ? 4.2 : 0.4;
+    const mid1 = new THREE.Vector3(THREE.MathUtils.lerp(start.x, end.x, 0.3), 36, THREE.MathUtils.lerp(start.z, end.z, 0.3));
+    const mid2 = new THREE.Vector3(THREE.MathUtils.lerp(start.x, end.x, 0.72), 28, THREE.MathUtils.lerp(start.z, end.z, 0.72));
+
+    const posAttr = arcGeo.attributes.position;
+    const tmp = new THREE.Vector3();
+    for (let i = 0; i < ARC_POINTS; i++) {
+      const t = i / (ARC_POINTS - 1);
+      evalCubicBezier(start, mid1, mid2, end, t, tmp);
+      posAttr.setXYZ(i, tmp.x, tmp.y, tmp.z);
+    }
+    posAttr.needsUpdate = true;
+    arcLine.computeLineDistances();
+
+    reticleGroup.position.set(aimTarget.x, Math.max(0.45, getWaveHeight(aimTarget.x, aimTarget.z, simTime) + 0.55), aimTarget.z);
+    retOuter.rotation.z += 0.04;
+    retInner.rotation.z -= 0.07;
+    const s = aimLocked ? 1.0 + Math.sin(simTime * 14) * 0.07 : 1.0;
+    reticleGroup.scale.setScalar(s);
+  }
+
+  function releaseAim() {
+    if (!isAiming) return;
+    const target = aimTarget.clone();
+    const wasLocked = aimLocked;
+    cancelAim();
+    if (state !== 'playing') return;
+    launchPlayerMissile(target, wasLocked);
+  }
+
+  function cancelAim() {
+    isAiming = false;
+    aimPointerId = null;
+    btnFire.classList.remove('aiming');
+    elAimHint.classList.remove('show');
+    elDragRing.classList.remove('show');
+    arcLine.visible = false;
+    reticleGroup.visible = false;
+  }
+
+  function launchPlayerMissile(targetPos, wasLocked) {
+    fireCd = cfg.playerFireCooldown;
+    const start = playerShip.root.position.clone().add(playerShip.vlsWorldOffset);
+    const end = targetPos.clone();
+    end.y = wasLocked ? 4.4 : 0.3;
+
+    // If locked, allow gentle homing toward enemy position during flight
+    const mid1 = new THREE.Vector3(THREE.MathUtils.lerp(start.x, end.x, 0.25) + (Math.random() - 0.5) * 6, 38, THREE.MathUtils.lerp(start.z, end.z, 0.28));
+    const mid2 = new THREE.Vector3(THREE.MathUtils.lerp(start.x, end.x, 0.72), 30, THREE.MathUtils.lerp(start.z, end.z, 0.72));
+
+    const mesh = createMissileMesh('player');
+    mesh.position.copy(start);
+    scene.add(mesh);
+
+    // Heroic VLS ignition plume
+    spawnParticle({
+      pos: start.clone(),
+      vel: new THREE.Vector3(0, 10, 0),
+      tex: TEX_FIRE,
+      color: 0xffd56a,
+      additive: true,
+      sizeStart: 4.5,
+      sizeEnd: 10,
+      life: 0.32,
+      opacity: 1,
+    });
+    for (let i = 0; i < 4; i++) {
+      spawnParticle({
+        pos: start.clone(),
+        vel: new THREE.Vector3((Math.random() - 0.5) * 6, 3 + Math.random() * 6, (Math.random() - 0.5) * 6),
+        tex: TEX_SMOKE,
+        color: 0xf4f8fc,
+        sizeStart: 2.5,
+        sizeEnd: 9.5,
+        life: 0.9,
+        opacity: 0.75,
+      });
+    }
+
+    // Decide whether the enemy will intercept this missile
+    const willIntercept = Math.random() < cfg.enemyInterceptChance;
+
+    playerMissiles.push({
+      mesh,
+      p0: start,
+      p1: mid1,
+      p2: mid2,
+      p3: end,
+      targetOffset: end.clone().sub(enemyShip.root.position),
+      locked: wasLocked,
+      willIntercept,
+      interceptAt: 0.62 + Math.random() * 0.22,
+      t: 0,
+      speed: 0.56,
+      smokeTimer: 0,
+    });
+
+    shakeAmount = Math.max(shakeAmount, 0.28);
+    audio.playLaunch('player');
+    vibrate(20);
+  }
+
+  /* =========================================================================
+     DAMAGE, SINKING & END-OF-LEVEL FLOW
+     ========================================================================= */
+  function damagePlayer(amount) {
+    if (state !== 'playing') return;
+    playerHp = Math.max(0, playerHp - amount);
+    shakeAmount = Math.max(shakeAmount, 0.68);
+    elDamageFlash.style.opacity = '0.85';
+    setTimeout(() => (elDamageFlash.style.opacity = '0'), 180);
+    vibrate(45);
+    audio.playExplosion('big');
+
+    if (playerHp <= 0) {
+      beginSinking('player');
+    }
+  }
+
+  function damageEnemy(amount, hitPos, label, color) {
+    if (state !== 'playing') return;
+    enemyHp = Math.max(0, enemyHp - amount);
+    totalHits++;
+    const pts = Math.round(amount * 5);
+    score += pts;
+    shakeAmount = Math.max(shakeAmount, 0.45);
+    showFloatText(hitPos, `${label} -${Math.round(amount)}`, color);
+    audio.playExplosion('big');
+
+    if (enemyHp <= 0) {
+      score += 500 * level;
+      beginSinking('enemy');
+    }
+  }
+
+  function beginSinking(who) {
+    state = 'sinking';
+    sinkingTarget = who;
+    sinkTimer = 0;
+    sinkExplodeTick = 0;
+    timeScale = 0.24; // Dramatic slow motion on the final hit!
+    cancelAim();
+    elDefendTip.classList.remove('show');
+    elHud.classList.add('hidden');
+    audio.playExplosion('huge');
+
+    const targetPos = who === 'enemy' ? enemyShip.root.position : playerShip.root.position;
+    spawnExplosion(targetPos.clone().add(new THREE.Vector3(0, 5, 0)), 2.2, 0xff5a1a);
+    spawnWaterSplash(targetPos.clone(), 2.0);
+    shakeAmount = 1.25;
+
+    // Clear active incoming missiles cleanly so end sequence is pure cinema
+    pendingLaunches.length = 0;
+    enemyMissiles.forEach((m) => {
+      scene.remove(m.mesh);
+      if (m.dom) m.dom.remove();
+      if (m.reticle) m.reticle.remove();
+    });
+    enemyMissiles.length = 0;
+    if (enemyMarkerEl) enemyMarkerEl.style.display = 'none';
+  }
+
+  function finishOutcome() {
+    if (score > bestScore) {
+      bestScore = score;
+      try { localStorage.setItem(BEST_SCORE_KEY, String(bestScore)); } catch (_) {}
+    }
+
+    if (sinkingTarget === 'enemy') {
+      state = 'win';
+      const repair = Math.min(playerMaxHp - playerHp, Math.round(playerMaxHp * 0.4));
+      playerHp = Math.min(playerMaxHp, playerHp + repair);
+      document.getElementById('win-sub').textContent = `${cfg.enemyName} destroyed • Level ${level} cleared`;
+      document.getElementById('win-score').textContent = score.toLocaleString();
+      document.getElementById('win-intercepts').textContent = totalIntercepts;
+      document.getElementById('win-hits').textContent = totalHits;
+      document.getElementById('win-repair').textContent = `+${repair} HP`;
+      screenWin.classList.remove('hidden');
+      audio.playOutcome(true);
+    } else {
+      state = 'lose';
+      document.getElementById('lose-level').textContent = level;
+      document.getElementById('lose-score').textContent = score.toLocaleString();
+      document.getElementById('lose-intercepts').textContent = totalIntercepts;
+      document.getElementById('lose-best').textContent = bestScore.toLocaleString();
+      screenLose.classList.remove('hidden');
+      audio.playOutcome(false);
+    }
+    timeScale = 1.0;
+  }
+
+  /* =========================================================================
+     UI & INPUT LISTENERS (Mouse + Touch Unified Pointer Events)
+     ========================================================================= */
+  document.getElementById('start-btn').addEventListener('click', () => {
+    audio.unlock();
+    startLevel(1, true);
+  });
+
+  btnPause.addEventListener('click', () => {
+    audio.unlock();
+    if (state === 'playing') {
+      state = 'paused';
+      cancelAim();
+      document.getElementById('pause-sub').textContent = `Level ${level} • Score ${score.toLocaleString()}`;
+      screenPause.classList.remove('hidden');
+    }
+  });
+
+  document.getElementById('resume-btn').addEventListener('click', () => {
+    if (state === 'paused') {
+      state = 'playing';
+      screenPause.classList.add('hidden');
+    }
+  });
+
+  document.getElementById('pause-restart-btn').addEventListener('click', () => {
+    playerHp = playerMaxHp;
+    startLevel(level, false);
+  });
+
+  document.getElementById('pause-menu-btn').addEventListener('click', () => {
+    state = 'start';
+    clearEntities();
+    elHud.classList.add('hidden');
+    screenPause.classList.add('hidden');
+    screenStart.classList.remove('hidden');
+  });
+
+  document.getElementById('next-level-btn').addEventListener('click', () => {
+    audio.unlock();
+    startLevel(level + 1, false);
+  });
+
+  document.getElementById('win-restart-btn').addEventListener('click', () => {
+    audio.unlock();
+    startLevel(1, true);
+  });
+
+  document.getElementById('retry-btn').addEventListener('click', () => {
+    audio.unlock();
+    playerHp = playerMaxHp;
+    startLevel(level, false);
+  });
+
+  document.getElementById('lose-restart-btn').addEventListener('click', () => {
+    audio.unlock();
+    startLevel(1, true);
+  });
+
+  btnMute.addEventListener('click', () => {
+    audio.unlock();
+    audio.setMuted(!audio.muted);
+    btnMute.textContent = audio.muted ? '🔇' : '🔊';
+  });
+
+  btnShield.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    audio.unlock();
+    activateShield();
+  });
+
+  btnGun.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    audio.unlock();
+    activateGun();
+  });
+
+  btnFire.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    startAim(e.pointerId, e.clientX, e.clientY);
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (isAiming && e.pointerId === aimPointerId) {
+      moveAim(e.clientX, e.clientY);
+    }
+  }, { passive: false });
+
+  window.addEventListener('pointerup', (e) => {
+    if (isAiming && e.pointerId === aimPointerId) {
+      releaseAim();
+    }
+  });
+
+  window.addEventListener('pointercancel', (e) => {
+    if (isAiming && e.pointerId === aimPointerId) {
+      cancelAim();
+    }
+  });
+
+  // Tap directly on the 3D ocean/sky canvas to intercept incoming missiles
+  canvas.addEventListener('pointerdown', (e) => {
+    audio.unlock();
+    if (state !== 'playing') return;
+    tryTapIntercept(e.clientX, e.clientY);
+  });
+
+  // Keyboard shortcuts for desktop comfort
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyP' || e.code === 'Escape') {
+      if (state === 'playing') btnPause.click();
+      else if (state === 'paused') document.getElementById('resume-btn').click();
+    } else if (e.code === 'KeyS') {
+      activateShield();
+    } else if (e.code === 'KeyG') {
+      activateGun();
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && state === 'playing') {
+      state = 'paused';
+      cancelAim();
+      screenPause.classList.remove('hidden');
+    }
+  });
+
+  /* =========================================================================
+     MAIN SIMULATION & RENDER LOOP
+     ========================================================================= */
+  const tmpPos = new THREE.Vector3();
+  const tmpNext = new THREE.Vector3();
+  const clock = new THREE.Clock();
+
+  function updateShipWaveMotion(ship, t, phaseOffset, isSinkingThis, sinkP) {
+    const p = ship.root.position;
+    const hC = getWaveHeight(p.x, p.z, t);
+    const hF = getWaveHeight(p.x, p.z - 8, t);
+    const hR = getWaveHeight(p.x + 4, p.z, t);
+
+    let sinkY = 0;
+    let extraRoll = 0;
+    let extraPitch = 0;
+    if (isSinkingThis) {
+      sinkY = -Math.pow(sinkP, 1.45) * 14.5;
+      extraRoll = Math.sin(sinkP * Math.PI * 0.5) * 0.58;
+      extraPitch = Math.pow(sinkP, 1.15) * -0.42;
+    }
+
+    ship.tilt.position.y = hC * 0.68 + sinkY;
+    ship.tilt.rotation.x = THREE.MathUtils.clamp((hF - hC) * 0.042, -0.08, 0.08) + extraPitch;
+    ship.tilt.rotation.z = THREE.MathUtils.clamp((hC - hR) * 0.052, -0.09, 0.09) + extraRoll;
+
+    // Radar spins continuously
+    ship.radarSpinner.rotation.y = t * 2.1 + phaseOffset;
+    // Blinking masthead navigation light
+    ship.navTop.visible = Math.sin(t * 5.2 + phaseOffset) > 0.15;
+    // Gentle wake pulse
+    ship.wake.material.opacity = isSinkingThis ? Math.max(0, 0.65 * (1 - sinkP)) : 0.62 + Math.sin(t * 3.0 + phaseOffset) * 0.1;
+    ship.bowFoam.scale.set(0.85 + Math.sin(t * 4 + phaseOffset) * 0.08, 1.45 + Math.cos(t * 3.5) * 0.1, 1);
+
+    // Muzzle flash fade
+    if (ship.muzzleFlash.material.opacity > 0.01) {
+      ship.muzzleFlash.material.opacity = Math.max(0, ship.muzzleFlash.material.opacity - 0.18);
+    }
+  }
+
+  function updateDamageSmoke(ship, hpRatio, timerRef, dt) {
+    if (hpRatio >= 0.72) return 0;
+    const rate = hpRatio < 0.25 ? 0.06 : hpRatio < 0.48 ? 0.1 : 0.18;
+    timerRef -= dt;
+    if (timerRef <= 0) {
+      const origin = ship.root.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3.6, 5.2, (Math.random() - 0.5) * 7));
+      spawnParticle({
+        pos: origin,
+        vel: new THREE.Vector3(1.5 + Math.random() * 2, 5 + Math.random() * 4, -1 + (Math.random() - 0.5) * 2),
+        tex: TEX_SMOKE,
+        color: hpRatio < 0.35 ? 0x26292d : 0x4b5159,
+        sizeStart: 2.0,
+        sizeEnd: 8.5,
+        life: 1.5,
+        opacity: 0.72,
+        drag: 0.99,
+      });
+      if (hpRatio < 0.45 && Math.random() < 0.7) {
+        spawnParticle({
+          pos: origin.clone().add(new THREE.Vector3(0, -0.5, 0)),
+          vel: new THREE.Vector3((Math.random() - 0.5) * 2, 4.5 + Math.random() * 3, (Math.random() - 0.5) * 2),
+          tex: TEX_FIRE,
+          color: 0xff8524,
+          additive: true,
+          sizeStart: 2.0,
+          sizeEnd: 4.5,
+          life: 0.32,
+          opacity: 0.95,
+        });
+      }
+      return rate;
+    }
+    return timerRef;
+  }
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const rawDt = Math.min(clock.getDelta(), 0.05);
+
+    if (state === 'paused') {
+      renderer.render(scene, camera);
+      return;
+    }
+
+    const dt = rawDt * timeScale;
+    simTime += dt;
+
+    skyUniforms.uTime.value = simTime;
+    oceanUniforms.uTime.value = simTime;
+
+    // Subtle animated bow spray on player warship for exhilarating forward motion
+    bowSprayTimer -= dt;
+    if (bowSprayTimer <= 0 && state !== 'sinking') {
+      bowSprayTimer = 0.085;
+      const bowPos = playerShip.root.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3.0, 0.6, -15.6));
+      spawnParticle({
+        pos: bowPos,
+        vel: new THREE.Vector3((bowPos.x > 0 ? 1 : -1) * (2.5 + Math.random() * 2.5), 2.4 + Math.random() * 2.2, 5.5),
+        tex: TEX_WATER_DROP,
+        color: 0xe6f8ff,
+        sizeStart: 1.4,
+        sizeEnd: 4.8,
+        life: 0.58,
+        opacity: 0.55,
+        drag: 0.95,
+        gravity: 9.0,
+      });
+    }
+
+    // Gentle enemy horizontal patrol drift
+    if (enemyShip && state !== 'sinking') {
+      enemyShip.root.position.x = Math.sin(simTime * cfg.enemyDriftSpeed) * cfg.enemyDriftAmp;
+      enemyShip.root.position.z = ENEMY_BASE_Z + Math.cos(simTime * cfg.enemyDriftSpeed * 0.65) * 6;
+    }
+
+    // Ship bobbing & sinking physics
+    const sinkP = state === 'sinking' ? Math.min(sinkTimer / 2.9, 1) : 0;
+    updateShipWaveMotion(playerShip, simTime, 0, state === 'sinking' && sinkingTarget === 'player', sinkP);
+    if (enemyShip) {
+      updateShipWaveMotion(enemyShip, simTime, 1.7, state === 'sinking' && sinkingTarget === 'enemy', sinkP);
+    }
+
+    // Persistent damage fire & smoke on damaged ships
+    damageSmokeTimer = updateDamageSmoke(playerShip, playerHp / playerMaxHp, damageSmokeTimer, dt);
+    if (enemyShip) {
+      enemyDamageSmokeTimer = updateDamageSmoke(enemyShip, enemyHp / cfg.enemyMaxHp, enemyDamageSmokeTimer, dt);
+    }
+
+    // Shield shader animation
+    if (playerShip.shieldMesh) {
+      if (shieldActiveTimer > 0) {
+        playerShip.shieldMesh.visible = true;
+        shieldHitPulse = Math.max(0, shieldHitPulse - rawDt * 2.8);
+        const u = playerShip.shieldMesh.material.uniforms;
+        u.uTime.value = simTime;
+        u.uOpacity.value = Math.min(1, shieldActiveTimer * 1.4);
+        u.uHitPulse.value = shieldHitPulse;
+      } else {
+        playerShip.shieldMesh.visible = false;
+      }
+    }
+
+    // Active Gameplay Simulation
+    if (state === 'playing') {
+      if (shieldActiveTimer > 0) shieldActiveTimer = Math.max(0, shieldActiveTimer - dt);
+      if (shieldCd > 0) shieldCd = Math.max(0, shieldCd - dt);
+      if (gunCd > 0) gunCd = Math.max(0, gunCd - dt);
+      if (fireCd > 0) fireCd = Math.max(0, fireCd - dt);
+      if (interceptCd > 0) interceptCd = Math.max(0, interceptCd - dt);
+
+      // Wave spawner & queued missile launches
+      waveTimer -= dt;
+      if (waveTimer <= 0 && enemyMissiles.length < 9 && pendingLaunches.length === 0) {
+        spawnEnemyWave();
+        waveTimer = cfg.waveInterval;
+      }
+      for (let i = pendingLaunches.length - 1; i >= 0; i--) {
+        pendingLaunches[i].delay -= dt;
+        if (pendingLaunches[i].delay <= 0) {
+          const item = pendingLaunches.splice(i, 1)[0];
+          launchEnemyMissile(item.index, item.total);
+        }
+      }
+
+      // Enemy floating target marker for crisp visibility on mobile portrait screens
+      if (enemyShip) {
+        const em = ensureEnemyMarker();
+        const eProj = enemyShip.root.position.clone().add(new THREE.Vector3(0, 14.5 * cfg.enemyScale, 0)).project(camera);
+        if (eProj.z < 1) {
+          const ex = (eProj.x * 0.5 + 0.5) * window.innerWidth;
+          const ey = (-eProj.y * 0.5 + 0.5) * window.innerHeight;
+          em.style.display = 'flex';
+          em.style.left = `${ex}px`;
+          em.style.top = `${Math.max(ey, 96)}px`;
+          em.classList.toggle('locked', isAiming && aimLocked);
+          em.querySelector('.em-tag').textContent = isAiming && aimLocked ? 'LOCKED' : cfg.enemyName.split(' ')[0];
+        } else {
+          em.style.display = 'none';
+        }
+      }
+
+      // Auto-gun CIWS
+      fireGunStep(dt);
+
+      // Keep aim visual locked smoothly onto moving enemy if dragging
+      if (isAiming) {
+        updateAimLock();
+        updateAimVisuals();
+      }
+
+      // Update enemy missiles
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      for (let i = enemyMissiles.length - 1; i >= 0; i--) {
+        const m = enemyMissiles[i];
+        m.t += m.speed * dt;
+        evalCubicBezier(m.p0, m.p1, m.p2, m.p3, Math.min(m.t, 1), tmpPos);
+        evalCubicBezier(m.p0, m.p1, m.p2, m.p3, Math.min(m.t + 0.02, 1), tmpNext);
+        m.mesh.position.copy(tmpPos);
+        m.mesh.lookAt(tmpNext);
+        if (m.mesh.userData.flame) {
+          const f = 2.5 + Math.sin(simTime * 48 + m.id * 10) * 0.65;
+          m.mesh.userData.flame.scale.set(f, f, 1);
+        }
+
+        // Smoke trail
+        m.smokeTimer -= dt;
+        if (m.smokeTimer <= 0) {
+          m.smokeTimer = 0.028;
+          spawnParticle({
+            pos: tmpPos.clone(),
+            vel: new THREE.Vector3((Math.random() - 0.5) * 1.4, 0.8 + Math.random() * 1.2, (Math.random() - 0.5) * 1.4),
+            tex: TEX_SMOKE,
+            color: 0xeaf2f8,
+            sizeStart: 1.4,
+            sizeEnd: 5.2,
+            life: 0.72,
+            opacity: 0.62,
+            drag: 0.96,
+          });
+        }
+
+        // Update screen-space warning arrows & tap reticle
+        const proj = tmpPos.clone().project(camera);
+        const sx = (proj.x * 0.5 + 0.5) * w;
+        const sy = (-proj.y * 0.5 + 0.5) * h;
+        const distMeters = Math.round(tmpPos.distanceTo(PLAYER_POS));
+        const offScreen = proj.z > 1 || sx < 24 || sx > w - 24 || sy < 78 || sy > h - 120;
+
+        if (m.t > 0.58) audio.playWarningPing();
+
+        if (offScreen) {
+          m.reticle.style.display = 'none';
+          m.dom.style.display = 'flex';
+          const padX = 28;
+          const padTop = 94;
+          const padBot = 148;
+          const ax = THREE.MathUtils.clamp(sx, padX, w - padX);
+          const ay = THREE.MathUtils.clamp(sy, padTop, h - padBot);
+          m.dom.style.left = `${ax}px`;
+          m.dom.style.top = `${ay}px`;
+          const ang = Math.atan2(sy - ay, sx - ax) * 180 / Math.PI + 90;
+          m.dom.querySelector('svg').style.transform = `rotate(${ang}deg)`;
+          m.dom.querySelector('.dist').textContent = `${distMeters}m`;
+        } else {
+          m.dom.style.display = 'none';
+          m.reticle.style.display = 'block';
+          m.reticle.style.left = `${sx}px`;
+          m.reticle.style.top = `${sy}px`;
+          m.reticle.classList.toggle('locked', m.targeted);
+        }
+
+        // Check shield intercept
+        if (shieldActiveTimer > 0 && m.t >= 0.80) {
+          enemyMissiles.splice(i, 1);
+          scene.remove(m.mesh);
+          if (m.dom) m.dom.remove();
+          if (m.reticle) m.reticle.remove();
+          spawnShieldImpact(tmpPos);
+          shieldHitPulse = 1.0;
+          audio.playShieldBlock();
+          score += 60;
+          totalIntercepts++;
+          showFloatText(tmpPos, 'BLOCKED +60', '#70f8ff');
+          continue;
+        }
+
+        // Check impact on player ship
+        if (m.t >= 1.0) {
+          enemyMissiles.splice(i, 1);
+          scene.remove(m.mesh);
+          if (m.dom) m.dom.remove();
+          if (m.reticle) m.reticle.remove();
+          spawnExplosion(tmpPos, 1.35, 0xff5a1a);
+          spawnWaterSplash(tmpPos, 0.8);
+          damagePlayer(cfg.missileDamage);
+        }
+      }
+
+      // Update player interceptors
+      for (let i = interceptors.length - 1; i >= 0; i--) {
+        const ic = interceptors[i];
+        ic.age += dt;
+        if (!enemyMissiles.includes(ic.target) || ic.age > 3.5) {
+          spawnExplosion(ic.pos, 0.45, 0xffe484);
+          scene.remove(ic.mesh);
+          interceptors.splice(i, 1);
+          continue;
+        }
+        const dir = ic.target.mesh.position.clone().sub(ic.pos);
+        const dist = dir.length();
+        const step = ic.speed * dt;
+        if (dist <= step + 2.6) {
+          destroyEnemyMissile(ic.target, 'INTERCEPT', 50, 0.82);
+          scene.remove(ic.mesh);
+          interceptors.splice(i, 1);
+          continue;
+        }
+        dir.normalize();
+        ic.pos.addScaledVector(dir, step);
+        ic.mesh.position.copy(ic.pos);
+        ic.mesh.lookAt(ic.target.mesh.position);
+
+        ic.smokeTimer -= dt;
+        if (ic.smokeTimer <= 0) {
+          ic.smokeTimer = 0.024;
+          spawnParticle({
+            pos: ic.pos.clone(),
+            vel: new THREE.Vector3(0, 0.6, 0),
+            tex: TEX_SMOKE,
+            color: 0xffffff,
+            sizeStart: 0.9,
+            sizeEnd: 3.1,
+            life: 0.42,
+            opacity: 0.62,
+          });
+        }
+      }
+
+      // Update player offensive missiles
+      for (let i = playerMissiles.length - 1; i >= 0; i--) {
+        const pm = playerMissiles[i];
+        pm.t += pm.speed * dt;
+
+        // Gentle guidance toward drifting enemy if target was locked
+        if (pm.locked && enemyShip) {
+          pm.p3.x = THREE.MathUtils.lerp(pm.p3.x, enemyShip.root.position.x, 0.08);
+          pm.p3.z = THREE.MathUtils.lerp(pm.p3.z, enemyShip.root.position.z, 0.08);
+        }
+
+        evalCubicBezier(pm.p0, pm.p1, pm.p2, pm.p3, Math.min(pm.t, 1), tmpPos);
+        evalCubicBezier(pm.p0, pm.p1, pm.p2, pm.p3, Math.min(pm.t + 0.025, 1), tmpNext);
+        pm.mesh.position.copy(tmpPos);
+        pm.mesh.lookAt(tmpNext);
+
+        pm.smokeTimer -= dt;
+        if (pm.smokeTimer <= 0) {
+          pm.smokeTimer = 0.022;
+          spawnParticle({
+            pos: tmpPos.clone(),
+            vel: new THREE.Vector3((Math.random() - 0.5) * 1.2, 0.8, (Math.random() - 0.5) * 1.2),
+            tex: TEX_SMOKE,
+            color: 0xf4faff,
+            sizeStart: 1.6,
+            sizeEnd: 5.8,
+            life: 0.88,
+            opacity: 0.68,
+            drag: 0.96,
+          });
+        }
+
+        // Enemy counter-intercept chance
+        if (pm.willIntercept && pm.t >= pm.interceptAt) {
+          enemyShip.muzzleFlash.material.opacity = 1;
+          spawnExplosion(tmpPos, 0.9, 0xffd25a);
+          spawnTracer(enemyShip.root.position.clone().add(new THREE.Vector3(0, 6, 0)), tmpPos, () => {});
+          showFloatText(tmpPos, 'INTERCEPTED BY ENEMY', '#ff9b70');
+          audio.playExplosion('mid');
+          scene.remove(pm.mesh);
+          playerMissiles.splice(i, 1);
+          continue;
+        }
+
+        // Impact evaluation
+        if (pm.t >= 1.0) {
+          scene.remove(pm.mesh);
+          playerMissiles.splice(i, 1);
+
+          const dToEnemy = Math.hypot(tmpPos.x - enemyShip.root.position.x, tmpPos.z - enemyShip.root.position.z);
+          const hitRad = 14.5 * cfg.enemyScale;
+          const critRad = 6.2 * cfg.enemyScale;
+          const splashRad = 22 * cfg.enemyScale;
+
+          if (dToEnemy <= critRad) {
+            spawnExplosion(tmpPos, 1.85, 0xff6e1e);
+            damageEnemy(cfg.playerMissileDmg * 1.35, tmpPos, 'CRITICAL HIT!', '#ffe066');
+          } else if (dToEnemy <= hitRad) {
+            spawnExplosion(tmpPos, 1.5, 0xff6e1e);
+            damageEnemy(cfg.playerMissileDmg, tmpPos, 'DIRECT HIT!', '#ffae42');
+          } else if (dToEnemy <= splashRad) {
+            spawnWaterSplash(tmpPos, 1.5);
+            spawnExplosion(tmpPos, 0.85, 0xff8a30);
+            damageEnemy(cfg.playerMissileDmg * 0.45, tmpPos, 'SPLASH HIT', '#8ee6ff');
+          } else {
+            spawnWaterSplash(tmpPos, 1.75);
+            showFloatText(tmpPos, 'MISS', '#cfe8f8');
+            audio.playSplash(true);
+          }
+        }
+      }
+
+      updateHud();
+    } else if (state === 'sinking') {
+      // Slow-motion sinking finale (uses rawDt for pacing so it lasts ~2.9s wall time)
+      sinkTimer += rawDt;
+      sinkExplodeTick -= rawDt;
+      const tShip = sinkingTarget === 'enemy' ? enemyShip : playerShip;
+      if (sinkExplodeTick <= 0 && sinkTimer < 2.2) {
+        sinkExplodeTick = 0.34;
+        const off = new THREE.Vector3((Math.random() - 0.5) * 14, 2 + Math.random() * 6, (Math.random() - 0.5) * 16);
+        spawnExplosion(tShip.root.position.clone().add(off), 1.3 + Math.random() * 0.6, 0xff641a);
+        spawnWaterSplash(tShip.root.position.clone().add(new THREE.Vector3(off.x, 0, off.z)), 1.35);
+        audio.playExplosion('big');
+      }
+      // Smooth ramp back up toward normal speed during second half
+      timeScale = THREE.MathUtils.lerp(0.24, 0.85, Math.max(0, (sinkTimer - 1.1) / 1.8));
+      if (sinkTimer >= 2.95) {
+        finishOutcome();
+      }
+    }
+
+    // Update particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.age += dt;
+      if (p.age >= p.life) {
+        p.sp.visible = false;
+        particlePool.push(p.sp);
+        particles.splice(i, 1);
+        continue;
+      }
+      const k = p.age / p.life;
+      p.vel.y -= p.gravity * dt;
+      p.vel.multiplyScalar(Math.pow(p.drag, dt * 60));
+      p.sp.position.addScaledVector(p.vel, dt);
+      const sz = THREE.MathUtils.lerp(p.sizeStart, p.sizeEnd, k);
+      p.sp.scale.set(sz, sz, 1);
+      p.sp.material.opacity = p.opacityStart * (1 - k * k);
+      p.sp.material.rotation += p.rotSpeed * dt;
+    }
+
+    // Update shockwaves
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      const sw = shockwaves[i];
+      sw.age += dt;
+      if (sw.age >= sw.life) {
+        scene.remove(sw.mesh);
+        shockwaves.splice(i, 1);
+        continue;
+      }
+      const k = sw.age / sw.life;
+      sw.mesh.scale.setScalar(1 + sw.maxScale * Math.pow(k, 0.65));
+      sw.mesh.material.opacity = (1 - k) * 0.85;
+    }
+
+    // Update CIWS tracer rounds
+    for (let i = tracers.length - 1; i >= 0; i--) {
+      const tr = tracers[i];
+      tr.t += tr.speed * rawDt;
+      if (tr.t >= 1) {
+        scene.remove(tr.mesh);
+        tracers.splice(i, 1);
+        if (tr.onArrive) tr.onArrive();
+        continue;
+      }
+      tr.mesh.position.lerpVectors(tr.start, tr.target, tr.t);
+    }
+
+    // Camera positioning (behind & slightly above player ship + cinematic finale swing + shake)
+    shakeAmount = Math.max(0, shakeAmount - rawDt * 2.4);
+    const sx = (Math.random() - 0.5) * shakeAmount * 2.4;
+    const sy = (Math.random() - 0.5) * shakeAmount * 2.0;
+
+    let camGoalX = Math.sin(simTime * 0.32) * 1.1;
+    let camGoalY = 16.0 + Math.sin(simTime * 0.55) * 0.45;
+    let camGoalZ = 56.5;
+    let lookX = 0;
+    let lookY = 4.2;
+    let lookZ = -48;
+
+    if (state === 'start') {
+      // Gentle dramatic hero orbit behind the player warship on title screen
+      camGoalX = Math.sin(simTime * 0.25) * 8.5;
+      camGoalY = 14.5 + Math.cos(simTime * 0.35) * 1.0;
+      camGoalZ = 54.0;
+      lookX = 0;
+      lookY = 4.8;
+      lookZ = -32;
+    } else if (state === 'sinking' && sinkingTarget === 'enemy' && enemyShip) {
+      // Dramatic zoom toward the burning sinking enemy warship
+      camGoalX = enemyShip.root.position.x * 0.55 + 10;
+      camGoalY = 18.5;
+      camGoalZ = -34;
+      lookX = enemyShip.root.position.x;
+      lookY = 2.0;
+      lookZ = enemyShip.root.position.z;
+    } else if (state === 'sinking' && sinkingTarget === 'player') {
+      camGoalX = 16;
+      camGoalY = 20;
+      camGoalZ = 58;
+      lookX = PLAYER_POS.x;
+      lookY = 2.0;
+      lookZ = PLAYER_POS.z;
+    } else if (isAiming) {
+      camGoalY = 19.2;
+      camGoalZ = 53.5;
+      lookX = aimTarget.x * 0.28;
+      lookY = 3.2;
+      lookZ = -62;
+    }
+
+    camera.position.x = THREE.MathUtils.lerp(camera.position.x, camGoalX, 0.08) + sx;
+    camera.position.y = THREE.MathUtils.lerp(camera.position.y, camGoalY, 0.08) + sy;
+    camera.position.z = THREE.MathUtils.lerp(camera.position.z, camGoalZ, 0.08);
+    camera.lookAt(lookX, lookY, lookZ);
+
+    renderer.render(scene, camera);
+  }
+
+  // Initialize camera right behind our warship so frame 1 looks awesome
+  camera.position.set(0, 15.5, 55.0);
+  camera.lookAt(0, 4.5, -38);
+  animate();
+})();
+</script>
+</body>
+</html>
